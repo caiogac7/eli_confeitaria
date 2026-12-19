@@ -23,8 +23,11 @@ Supabase → projeto → Table Editor → `confeitaria_encomendas`. Colunas: nom
 ## Pendências desta primeira versão
 Nome comercial definitivo, WhatsApp oficial, sabores/preços reais, fotos dos bolos e área de entrega/taxa.
 
-## Publicação (pendente de 1 passo manual)
-Em 19/12/2026 o conector da Vercel recusou criar projeto novo (403: sem permissão para criar projeto) e o app do GitHub recusou criar o repositório `eli-confeitaria` (403: recurso não acessível pela integração). O código está pronto nesta pasta. Para publicar:
-1. Criar o repositório `eli-confeitaria` no GitHub e subir estes arquivos (ou liberar a criação no app do Muse), OU criar o projeto `eli-confeitaria` na Vercel importando esta pasta.
-2. Na Vercel, cadastrar `SUPABASE_URL` = `https://ncpdgcxoziekwuralwzx.supabase.co` e `SUPABASE_ANON_KEY` = chave anon do projeto Supabase (Project Settings → API), nos ambientes Production/Preview.
-3. Deploy. A URL sai como `eli-confeitaria-*.vercel.app`.
+## Publicação
+Site no ar em https://eliconfeitaria.vercel.app (projeto Vercel `eli_confeitaria`, repo `caiogac7/eli_confeitaria`, publicado em 19/12/2026).
+
+Para ligar o banco em produção, cadastrar na Vercel (projeto `eli_confeitaria` → Settings → Environment Variables, ambientes Production/Preview):
+- `SUPABASE_URL` = `https://ncpdgcxoziekwuralwzx.supabase.co`
+- `SUPABASE_ANON_KEY` = chave anon do projeto Supabase (Project Settings → API)
+
+Depois, redeploy de produção. Enquanto as variáveis não existirem, `/api/produtos` responde "Banco ainda não configurado" e o cardápio usa a reserva embutida.
