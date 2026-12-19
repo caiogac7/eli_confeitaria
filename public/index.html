@@ -1,7 +1,11 @@
 <!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Delícias da Eli — Bolos e doces em Teresópolis</title>
-<meta name="description" content="Bolos e doces artesanais feitos sob encomenda em Teresópolis, RJ. Simule o preço do seu bolo e encomende online.">
+<meta name="description" content="Bolos e doces artesanais feitos sob encomenda em Teresópolis, RJ. Veja tamanhos, fatias e preços, simule o seu bolo e encomende online com sinal de 50%.">
+<meta property="og:title" content="Delícias da Eli — Bolos sob encomenda em Teresópolis">
+<meta property="og:description" content="Cardápio com tamanho, fatias e preço. Simulador com valor por fatia e sinal de 50%.">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🧁%3C/text%3E%3C/svg%3E">
 <meta name="theme-color" content="#a92c50">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -12,9 +16,10 @@
 <a href="#cardapio">Cardápio</a><a href="#simulador">Simulador</a><a href="#encomendar">Encomendar</a><a href="/painel">Painel</a>
 </div></nav></header>
 <div class="hero"><div class="hero-emoji">🧁</div>
-<h1>Bolos feitos com carinho,<br>sob encomenda</h1>
-<p>Confeitaria artesanal da Eli em Teresópolis, RJ. Veja o cardápio, simule o preço do bolo do seu jeito e faça a encomenda pelo site.</p>
-<a class="botao" href="#simulador">Simular meu bolo</a> <a class="botao claro" href="#cardapio">Ver cardápio</a></div>
+<h1>O bolo da festa,<br>feito pela Eli</h1>
+<p>Bolos e doces artesanais sob encomenda em Teresópolis. Escolha o tamanho pelo número de fatias, veja o preço na hora e reserve a data com sinal de 50%.</p>
+<a class="botao" href="#simulador">Simular meu bolo</a> <a class="botao claro" href="#cardapio">Ver cardápio e preços</a>
+<div class="selos"><span>🎂 PP a G · 15 a 55 fatias</span><span>💰 Sinal de 50% pra reservar</span><span>📍 Teresópolis, RJ</span></div></div>
 
 <section id="cardapio"><h2>Cardápio</h2>
 <p class="sub">Preços da tabela oficial. Encomendas com antecedência e sinal de 50%.</p>
@@ -49,6 +54,7 @@
 <div id="encomenda-valor" class="aviso oculto"></div>
 <button class="botao" type="submit">Enviar encomenda</button><div id="resultado" role="status"></div>
 </form></section>
+<div class="cta-fixa"><a class="botao claro" href="#cardapio">Cardápio</a><a class="botao" href="#encomendar">Encomendar</a></div>
 <footer><strong id="loja-nome">Delícias da Eli</strong><br>
 <span id="loja-info">Teresópolis, RJ • Bolos e doces sob encomenda</span><br>
 <span id="loja-contato"></span><br>
@@ -59,12 +65,16 @@
 import { rest, brl, esc } from '/js/supabase.js';
 const emojis = { bolos: '🎂', doces: '🍬', kits: '🎁', Bolos: '🍰', Doces: '🍬', Salgados: '🥟', Pudins: '🍮', Sazonais: '🎁' };
 let simulacao = null;
+const fatiasDoProduto = p => {
+  const m = `${p.unidade || ''} ${p.descricao || ''} ${p.nome || ''}`.match(/(\d+)\s*fatias/i);
+  return m ? Number(m[1]) : 0;
+};
 
 function mostrarProdutos(lista) {
   document.getElementById('produtos').innerHTML = lista.map(p => `
     <article class="card"><div class="emoji">${emojis[p.categoria] || '🧁'}</div>
     <h3>${esc(p.nome)}</h3><p>${esc(p.descricao || '')}</p>
-    <div class="preco">${brl(p.preco)}</div><small>${esc(p.unidade || '')}</small><br>
+    <div class="preco">${brl(p.preco)}</div><small>${esc(p.unidade || '')}${fatiasDoProduto(p) ? ` · ${brl(p.preco / fatiasDoProduto(p))} por fatia` : ''}</small><br>
     <button type="button" data-produto="${esc(p.nome)}">Quero este</button></article>`).join('');
   const sel = document.getElementById('produto');
   sel.innerHTML = '<option value="">Escolha…</option>' +
@@ -94,7 +104,10 @@ rest('confeitaria_loja?select=*&id=eq.1').then(([loja]) => {
 rest('confeitaria_produtos?select=nome,categoria,descricao,preco,unidade&ativo=eq.true&order=ordem.asc')
   .then(mostrarProdutos)
   .catch(() => fetch('/api/produtos').then(r => r.json()).then(mostrarProdutos)
-    .catch(() => { document.getElementById('produtos').innerHTML = '<p class="sub">Cardápio indisponível no momento.</p>'; }));
+    .catch(() => { document.getElementById('produtos').innerHTML =
+      '<div class="estado"><p>Não consegui carregar o cardápio agora.</p>' +
+      '<button class="botao claro" type="button" onclick="location.reload()">Tentar de novo</button>' +
+      '<p class="sub">Se continuar, encomende pelo WhatsApp no rodapé.</p></div>'; }));
 
 // ---------- Simulador ----------
 const opcoesPorTipo = {};
@@ -154,7 +167,8 @@ rest('confeitaria_simulador_opcoes?select=*&ativo=eq.true&order=tipo.asc,ordem.a
   document.getElementById('form-simulador').addEventListener('change', calcular);
   calcular();
 }).catch(() => {
-  document.getElementById('sim-resultado').textContent = 'Simulador indisponível no momento.';
+  document.getElementById('sim-resultado').innerHTML =
+    'Simulador indisponível no momento. <button class="botao claro pequeno" type="button" onclick="location.reload()">Tentar de novo</button>';
 });
 document.getElementById('sim-encomendar').addEventListener('click', () => {
   if (!simulacao) return;
@@ -179,7 +193,9 @@ document.getElementById('form').addEventListener('submit', async e => {
   }
   try {
     await rest('confeitaria_encomendas', { method: 'POST', body: { ...dados, status: 'nova' }, prefer: 'return=minimal' });
-    out.textContent = 'Encomenda registrada! A Eli confirma pelo WhatsApp.';
+    out.innerHTML = `🎉 <strong>Encomenda registrada, ${esc(dados.nome_cliente.split(' ')[0])}!</strong><br>` +
+      `A Eli confirma pelo WhatsApp a disponibilidade, o valor final e o sinal de 50% pra reservar a data.` +
+      (dados.valor_estimado ? `<br>Valor estimado: <strong>${brl(dados.valor_estimado)}</strong> · sinal: <strong>${brl(dados.valor_estimado / 2)}</strong>` : '');
     e.target.reset(); simulacao = null;
     document.getElementById('encomenda-valor').classList.add('oculto');
   } catch (erro) { out.textContent = 'Não foi possível enviar: ' + erro.message; }
