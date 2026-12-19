@@ -28,10 +28,17 @@ Só os e-mails autorizados entram no painel (tabela
 `caiogarcia2020@gmail.com`. Para liberar outro e-mail, inserir nessa tabela
 via SQL no Supabase.
 
-1. Abrir `/painel`.
-2. Digitar o e-mail autorizado e criar uma senha (só você sabe).
-3. Clicar em **"Primeiro acesso: criar minha conta"**. Depois, é só entrar
-   com e-mail e senha. "Esqueci minha senha" envia link de recuperação.
+1. Abrir `/painel` e clicar em **"Entrar com Google"**, escolhendo a conta
+   do e-mail autorizado. Nome e foto do perfil entram automaticamente;
+   não precisa criar senha.
+2. Reserva: e-mail e senha — na primeira vez, digitar o e-mail autorizado,
+   criar uma senha e clicar em **"Primeiro acesso: criar minha conta"**.
+   "Esqueci minha senha" envia link de recuperação.
+
+O provedor Google já está habilitado no Supabase e o redirect
+`https://eliconfeitaria.vercel.app/painel` está na lista de URLs permitidas
+(Authentication > URL Configuration). Conta Google fora da lista de
+autorizados vê a tela de acesso negado e não enxerga dados (RLS).
 
 Quem criar conta com e-mail não autorizado não enxerga pedidos nem estoque
 (bloqueio por RLS no banco).

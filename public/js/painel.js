@@ -1,4 +1,6 @@
-import { rest, entrar, cadastrar, recuperarSenha, sair, usuario, brl, esc, dataBR } from '/js/supabase.js';
+import { rest, entrar, cadastrar, recuperarSenha, sair, usuario, entrarComGoogle,
+  processarRetornoOAuth, garantirSessao, temAcesso, perfilDoUsuario,
+  brl, esc, dataBR } from '/js/supabase.js';
 
 const $ = id => document.getElementById(id);
 const STATUS = { nova: 'Nova', confirmada: 'Confirmada', em_producao: 'Em produção', pronta: 'Pronta', entregue: 'Entregue', cancelada: 'Cancelada' };
@@ -11,14 +13,36 @@ function toast(msg) {
 const erro = e => toast('Erro: ' + e.message);
 
 // ---------- Login ----------
+function htmlPerfil(u) {
+  const p = perfilDoUsuario(u);
+  return `${p.foto ? `<img src="${esc(p.foto)}" alt="Foto de ${esc(p.nome || p.email)}" referrerpolicy="no-referrer">` : ''}
+    <div><div class="nome">Olá${p.nome ? ', ' + esc(p.nome.split(' ')[0]) : ''}!</div>
+    <div class="email">${esc(p.email)}</div></div>`;
+}
 async function mostrarPainel() {
-  const u = usuario();
+  const u = await garantirSessao() || usuario();
+  $('tela-negado').classList.add('oculto');
   if (!u) { $('tela-login').classList.remove('oculto'); $('tela-painel').classList.add('oculto'); $('sair').classList.add('oculto'); return; }
-  // confirma acesso autorizado (RLS): se não tiver, pedidos voltam vazios e avisamos
+  // Trava de e-mails autorizados (também vale no banco, via RLS):
+  // conta Google/e-mail fora da lista não enxerga o painel.
+  if (!(await temAcesso())) {
+    $('tela-login').classList.add('oculto'); $('tela-painel').classList.add('oculto');
+    $('sair').classList.remove('oculto'); $('tela-negado').classList.remove('oculto');
+    const p = perfilDoUsuario(u);
+    $('negado-perfil').innerHTML = p.foto
+      ? `<img src="${esc(p.foto)}" alt="" referrerpolicy="no-referrer"><div class="nome">${esc(p.nome)}</div><div class="email">${esc(p.email)}</div>`
+      : `<div class="email">${esc(p.email)}</div>`;
+    return;
+  }
   $('tela-login').classList.add('oculto'); $('tela-painel').classList.remove('oculto'); $('sair').classList.remove('oculto');
-  $('boas-vindas').textContent = `Olá! Você entrou como ${u.email}.`;
+  $('boas-vindas').innerHTML = htmlPerfil(u);
   await carregarTudo();
 }
+$('btn-google').addEventListener('click', () => {
+  $('google-resultado').textContent = 'Abrindo o Google…';
+  entrarComGoogle();
+});
+$('btn-sair-negado').addEventListener('click', async () => { await sair(); mostrarPainel(); });
 $('form-login').addEventListener('submit', async e => {
   e.preventDefault();
   const f = Object.fromEntries(new FormData(e.target).entries());
@@ -39,7 +63,7 @@ $('btn-recuperar').addEventListener('click', async () => {
   try { await recuperarSenha(email); toast('Se o e-mail tiver conta, o link de recuperação foi enviado.'); }
   catch (err) { erro(err); }
 });
-$('sair').addEventListener('click', e => { e.preventDefault(); sair(); mostrarPainel(); });
+$('sair').addEventListener('click', async e => { e.preventDefault(); await sair(); mostrarPainel(); });
 
 // ---------- Abas ----------
 document.querySelectorAll('.aba').forEach(b => b.addEventListener('click', () => {
@@ -333,10 +357,14 @@ async function carregarResumo() {
       <div class="card"><div class="numero">${baixos}</div>itens com estoque baixo</div>
       <div class="card"><div class="numero">${brl(valorEstoque)}</div>valor em estoque</div>`;
     if (!pedidos.length && !itens.length)
-      $('boas-vindas').innerHTML += ' <span class="erro">Se nada carregar, seu e-mail pode não estar autorizado — fale com o Caio.</span>';
+      toast('Nenhum pedido ou item ainda. Assim que houver encomenda, ela aparece aqui.');
   } catch (e) { erro(e); }
 }
 async function carregarTudo() {
   await Promise.allSettled([carregarPedidos(), carregarEstoque(), carregarNotas(), carregarPrecos(), carregarCardapio(), carregarResumo()]);
 }
-mostrarPainel();
+// Volta do login com Google: grava a sessão (nome/foto automáticos) e entra.
+processarRetornoOAuth()
+  .then(u => { if (u) toast('Login com Google confirmado.'); })
+  .catch(err => { $('google-resultado').innerHTML = `<span class="erro">${esc(err.message)}</span>`; })
+  .finally(() => mostrarPainel());
