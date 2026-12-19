@@ -53,9 +53,17 @@ Quem criar conta com e-mail não autorizado não enxerga pedidos nem estoque
    URL completa do QR. Só a chave de 44 dígitos não consulta a SEFAZ — falta
    o código de segurança que vai na URL do QR; nesse caso a tela avisa e a
    prévia manual fica disponível, com a chave registrada.
-2. Pela URL, o sistema busca os itens na consulta pública da SEFAZ (só
-   portais fiscais `.gov.br`). A SEFAZ-RJ bloqueia IPs de datacenter, então a
-   consulta vinda do servidor pode falhar/demorar; o PDF resolve.
+2. Pela URL, `api/nfce.js` busca a consulta pública da SEFAZ simulando
+   navegador (headers, cookies, redirecionamentos validados, retry curto,
+   cache por chave; só portais fiscais `.gov.br`) e extrai emitente, nota
+   (chave, emissão, total, descontos, pagamento) e itens do `#tabResult`.
+   Limitação comprovada com nota real em 19/12/2026: a SEFAZ-RJ bloqueia IP
+   de datacenter (página de sigilo fiscal no `consultadfe` e desafio
+   anti-robô no `www4`), então a consulta vinda do servidor da Vercel é
+   barrada pelo IP, não pelo código. Nesse caso a tela diz o motivo real e
+   oferece abrir a consulta no celular (IP residencial/móvel passa) e
+   importar pelo PDF. Sem evasão de CAPTCHA nem proxy pago; se um dia houver
+   um IP residencial autorizado para consultar, o parser já está pronto.
 3. Confira a prévia: descrição, quantidade, unidade, valor unitário e em qual
    item de estoque cada linha entra (existente ou novo).
 4. **Confirmar importação**: gera entrada no estoque, atualiza custo médio e

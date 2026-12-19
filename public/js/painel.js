@@ -232,12 +232,20 @@ async function buscarNfce(entrada) {
     chave_acesso: dados?.chave_acesso || chave,
     url_consulta: dados?.url_consulta || (ehUrl ? texto : null),
     valor_total: dados?.valor_total || null,
+    emitente: dados?.emitente || null,
+    nota: dados?.nota || null,
     itens: (dados?.itens || []).map(i => ({ ...i, importar: true }))
   };
+  // Bloqueio da SEFAZ (IP de servidor, anti-robô, captcha): a consulta abre
+  // no celular do usuário, então oferecemos abrir lá e importar pelo PDF.
   $('nfce-resultado').innerHTML = dados?.erro
     ? `<span class="erro">${esc(dados.erro)}</span>` +
-      (previaNfce.url_consulta ? ` <a href="${esc(previaNfce.url_consulta)}" target="_blank" rel="noopener">Abrir consulta da nota</a>` : '')
-    : `Nota lida: ${previaNfce.itens.length} item(ns), total ${brl(previaNfce.valor_total)}. Confira a prévia e confirme.`;
+      (previaNfce.url_consulta ? ` <a href="${esc(previaNfce.url_consulta)}" target="_blank" rel="noopener">Abrir consulta da nota</a>` : '') +
+      (dados?.bloqueio ? ' <button type="button" class="botao secundario" id="nfce-usar-pdf">Enviar o PDF da nota</button>' : '')
+    : `Nota lida${previaNfce.emitente?.razao_social ? ` de ${esc(previaNfce.emitente.razao_social)}` : ''}: ` +
+      `${previaNfce.itens.length} item(ns), total ${brl(previaNfce.valor_total)}` +
+      `${previaNfce.nota?.forma_pagamento ? `, ${esc(previaNfce.nota.forma_pagamento)}` : ''}. Confira a prévia e confirme.`;
+  $('nfce-usar-pdf')?.addEventListener('click', () => $('nfce-pdf').click());
   if (!previaNfce.itens.length) previaNfce.itens.push(itemManual());
   mostrarPrevia();
 }
