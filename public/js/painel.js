@@ -81,13 +81,13 @@ async function carregarPedidos() {
   const q = 'confeitaria_encomendas?select=*&order=criado_em.desc' + (filtro ? `&status=eq.${filtro}` : '');
   const lista = await rest(q);
   $('lista-pedidos').innerHTML = lista.length ? lista.map(p => `<tr>
-    <td><strong>${esc(p.nome_cliente)}</strong><br>${esc(p.whatsapp)}</td>
-    <td>${esc(p.produto)} × ${p.quantidade}${p.observacoes ? `<br><small>${esc(p.observacoes)}</small>` : ''}</td>
-    <td>${p.data_entrega ? esc(p.data_entrega.split('-').reverse().join('/')) : '—'}</td>
-    <td>${p.valor_estimado ? brl(p.valor_estimado) : '—'}</td>
-    <td><select data-pedido="${p.id}">${Object.entries(STATUS).map(([v, r]) =>
+    <td data-label="Cliente"><strong>${esc(p.nome_cliente)}</strong><br>${esc(p.whatsapp)}</td>
+    <td data-label="Pedido">${esc(p.produto)} × ${p.quantidade}${p.observacoes ? `<br><small>${esc(p.observacoes)}</small>` : ''}</td>
+    <td data-label="Entrega">${p.data_entrega ? esc(p.data_entrega.split('-').reverse().join('/')) : '—'}</td>
+    <td data-label="Valor estimado">${p.valor_estimado ? `${brl(p.valor_estimado)}<br><small>sinal 50%: ${brl(p.valor_estimado / 2)}</small>` : '—'}</td>
+    <td data-label="Status"><select data-pedido="${p.id}">${Object.entries(STATUS).map(([v, r]) =>
       `<option value="${v}" ${v === p.status ? 'selected' : ''}>${r}</option>`).join('')}</select></td>
-    <td>${dataBR(p.criado_em)}</td></tr>`).join('')
+    <td data-label="Recebido">${dataBR(p.criado_em)}</td></tr>`).join('')
     : '<tr><td colspan="6">Nenhum pedido ainda.</td></tr>';
   document.querySelectorAll('[data-pedido]').forEach(sel => sel.addEventListener('change', async () => {
     try {
@@ -106,12 +106,17 @@ async function carregarEstoque() {
   estoque = await rest('confeitaria_estoque?select=*&ativo=eq.true&order=nome.asc');
   $('lista-estoque').innerHTML = estoque.length ? estoque.map(i => {
     const baixo = Number(i.quantidade) <= Number(i.estoque_minimo);
-    return `<tr><td><span class="badge">#${esc(i.codigo_interno ?? '—')}</span></td>
-    <td><strong>${esc(i.nome)}</strong>${i.codigo_nfce ? `<br><small>cód. nota: ${esc(i.codigo_nfce)}</small>` : ''}</td>
-    <td>${Number(i.quantidade)} ${esc(i.unidade)} ${baixo ? '<span class="badge baixo">estoque baixo</span>' : ''}</td>
-    <td>${brl(i.custo_medio)}</td><td>${brl(i.ultimo_custo)}</td><td>${Number(i.estoque_minimo)}</td>
-    <td>${i.validade ? esc(i.validade.split('-').reverse().join('/')) : '—'}</td>
-    <td><div class="linha-acoes">
+    const diasValidade = i.validade
+      ? Math.ceil((new Date(i.validade + 'T12:00:00') - Date.now()) / 86400000) : null;
+    const seloValidade = diasValidade === null ? ''
+      : diasValidade < 0 ? ' <span class="badge baixo">vencido</span>'
+      : diasValidade <= 30 ? ` <span class="badge baixo">vence em ${diasValidade}d</span>` : '';
+    return `<tr><td data-label="Código interno"><span class="badge">#${esc(i.codigo_interno ?? '—')}</span></td>
+    <td data-label="Item"><strong>${esc(i.nome)}</strong>${i.codigo_nfce ? `<br><small>cód. nota: ${esc(i.codigo_nfce)}</small>` : ''}</td>
+    <td data-label="Saldo">${Number(i.quantidade)} ${esc(i.unidade)} ${baixo ? '<span class="badge baixo">estoque baixo</span>' : ''}</td>
+    <td data-label="Custo médio">${brl(i.custo_medio)}</td><td data-label="Último custo">${brl(i.ultimo_custo)}</td><td data-label="Estoque mínimo">${Number(i.estoque_minimo)}</td>
+    <td data-label="Validade">${i.validade ? esc(i.validade.split('-').reverse().join('/')) : '—'}${seloValidade}</td>
+    <td data-label="Movimentar"><div class="linha-acoes">
       <button class="botao pequeno" data-mov="entrada" data-id="${i.id}">+ Entrada</button>
       <button class="botao pequeno secundario" data-mov="saida" data-id="${i.id}">− Saída</button>
       <button class="botao pequeno secundario" data-mov="ajuste" data-id="${i.id}">Ajustar</button>
@@ -120,9 +125,9 @@ async function carregarEstoque() {
   document.querySelectorAll('[data-mov]').forEach(b => b.addEventListener('click', () => movimentar(b.dataset.id, b.dataset.mov)));
   const movs = await rest('confeitaria_movimentacoes?select=*,confeitaria_estoque(nome,unidade)&order=criado_em.desc&limit=30');
   $('lista-movimentacoes').innerHTML = movs.length ? movs.map(m => `<tr>
-    <td>${dataBR(m.criado_em)}</td><td>${esc(m.confeitaria_estoque?.nome || '')}</td>
-    <td><span class="badge ${m.tipo === 'entrada' ? 'ok' : ''}">${esc(m.tipo)}</span></td>
-    <td>${Number(m.quantidade)}</td><td>${esc(m.origem)}</td><td>${esc(m.observacao || '')}</td></tr>`).join('')
+    <td data-label="Quando">${dataBR(m.criado_em)}</td><td data-label="Item">${esc(m.confeitaria_estoque?.nome || '')}</td>
+    <td data-label="Tipo"><span class="badge ${m.tipo === 'entrada' ? 'ok' : ''}">${esc(m.tipo)}</span></td>
+    <td data-label="Qtd">${Number(m.quantidade)}</td><td data-label="Origem">${esc(m.origem)}</td><td data-label="Obs.">${esc(m.observacao || '')}</td></tr>`).join('')
     : '<tr><td colspan="6">Sem movimentações ainda.</td></tr>';
 }
 async function movimentar(id, tipo) {
@@ -426,14 +431,14 @@ function mostrarPrevia() {
   $('nfce-info').textContent = previaNfce.chave_acesso
     ? `Chave de acesso: ${previaNfce.chave_acesso}` : 'Sem chave de acesso (importação manual).';
   $('nfce-itens').innerHTML = previaNfce.itens.map((i, idx) => `<tr>
-    <td><input type="checkbox" data-campo="importar" data-idx="${idx}" ${i.importar ? 'checked' : ''}></td>
-    <td><input data-campo="codigo" data-idx="${idx}" value="${esc(i.codigo || '')}" placeholder="—" style="width:96px"></td>
-    <td><input data-campo="descricao" data-idx="${idx}" value="${esc(i.descricao)}" placeholder="Descrição do item"></td>
-    <td><input data-campo="quantidade" data-idx="${idx}" type="number" step="0.001" min="0" value="${i.quantidade}"></td>
-    <td><input data-campo="unidade" data-idx="${idx}" value="${esc(i.unidade)}" style="width:70px"></td>
-    <td><input data-campo="valorUnitario" data-idx="${idx}" type="number" step="0.0001" min="0" value="${i.valorUnitario}"></td>
-    <td>${brl(i.quantidade * i.valorUnitario)}</td>
-    <td><select data-campo="item_id" data-idx="${idx}">
+    <td data-label="Importar?"><input type="checkbox" data-campo="importar" data-idx="${idx}" ${i.importar ? 'checked' : ''}></td>
+    <td data-label="Código na nota"><input data-campo="codigo" data-idx="${idx}" value="${esc(i.codigo || '')}" placeholder="—" style="width:96px"></td>
+    <td data-label="Descrição na nota"><input data-campo="descricao" data-idx="${idx}" value="${esc(i.descricao)}" placeholder="Descrição do item"></td>
+    <td data-label="Quantidade"><input data-campo="quantidade" data-idx="${idx}" type="number" step="0.001" min="0" value="${i.quantidade}"></td>
+    <td data-label="Unidade"><input data-campo="unidade" data-idx="${idx}" value="${esc(i.unidade)}" style="width:70px"></td>
+    <td data-label="Valor unitário"><input data-campo="valorUnitario" data-idx="${idx}" type="number" step="0.0001" min="0" value="${i.valorUnitario}"></td>
+    <td data-label="Total do item">${brl(i.quantidade * i.valorUnitario)}</td>
+    <td data-label="Vincular ao insumo"><select data-campo="item_id" data-idx="${idx}">
       <option value="" ${!sugerirItem(i) ? 'selected' : ''}>➕ Criar insumo novo</option>
       ${estoque.map(e => `<option value="${e.id}" ${sugerirItem(i) === e.id ? 'selected' : ''}>#${esc(e.codigo_interno ?? '—')} ${esc(e.nome)} (${esc(e.unidade)})</option>`).join('')}
     </select>${vinculoLembrado(i) ? '<br><span class="badge ok">vínculo lembrado</span>' : ''}</td></tr>`).join('');
@@ -509,8 +514,8 @@ $('nfce-confirmar').addEventListener('click', async () => {
 async function carregarNotas() {
   const lista = await rest('confeitaria_notas_importadas?select=*&order=criado_em.desc&limit=20');
   $('lista-notas').innerHTML = lista.length ? lista.map(n => `<tr>
-    <td><small>${esc(n.chave_acesso)}</small></td><td>${brl(n.valor_total)}</td>
-    <td>${Array.isArray(n.itens) ? n.itens.length : 0}</td><td>${dataBR(n.criado_em)}</td></tr>`).join('')
+    <td data-label="Chave"><small>${esc(n.chave_acesso)}</small></td><td data-label="Total">${brl(n.valor_total)}</td>
+    <td data-label="Itens">${Array.isArray(n.itens) ? n.itens.length : 0}</td><td data-label="Importada em">${dataBR(n.criado_em)}</td></tr>`).join('')
     : '<tr><td colspan="4">Nenhuma nota importada ainda.</td></tr>';
 }
 
@@ -519,13 +524,13 @@ const TIPOS = { tamanho: 'Tamanho', massa: 'Massa', recheio: 'Recheio', cobertur
 async function carregarPrecos() {
   const lista = await rest('confeitaria_simulador_opcoes?select=*&order=tipo.asc,ordem.asc');
   $('lista-precos').innerHTML = lista.map(o => `<tr data-opcao="${o.id}">
-    <td>${TIPOS[o.tipo]}</td>
-    <td><input data-c="nome" value="${esc(o.nome)}"></td>
-    <td><input data-c="preco" type="number" step="0.01" min="0" value="${o.preco}" style="width:100px"></td>
-    <td><input data-c="preco_por_kg" type="number" step="0.01" min="0" value="${o.preco_por_kg}" style="width:100px"></td>
-    <td><input data-c="peso_kg" type="number" step="0.001" min="0" value="${o.peso_kg ?? ''}" style="width:90px"></td>
-    <td><input data-c="fatias" type="number" min="0" value="${o.fatias ?? ''}" style="width:80px"></td>
-    <td><input data-c="ativo" type="checkbox" ${o.ativo ? 'checked' : ''}></td>
+    <td data-label="Tipo">${TIPOS[o.tipo]}</td>
+    <td data-label="Nome"><input data-c="nome" value="${esc(o.nome)}"></td>
+    <td data-label="Preço fixo (R$)"><input data-c="preco" type="number" step="0.01" min="0" value="${o.preco}" style="width:100px"></td>
+    <td data-label="Preço por kg (R$)"><input data-c="preco_por_kg" type="number" step="0.01" min="0" value="${o.preco_por_kg}" style="width:100px"></td>
+    <td data-label="Peso (kg)"><input data-c="peso_kg" type="number" step="0.001" min="0" value="${o.peso_kg ?? ''}" style="width:90px"></td>
+    <td data-label="Fatias"><input data-c="fatias" type="number" min="0" value="${o.fatias ?? ''}" style="width:80px"></td>
+    <td data-label="Ativo"><input data-c="ativo" type="checkbox" ${o.ativo ? 'checked' : ''}></td>
     <td><button class="botao pequeno" data-salvar="${o.id}">Salvar</button></td></tr>`).join('');
   document.querySelectorAll('[data-salvar]').forEach(b => b.addEventListener('click', async () => {
     const tr = b.closest('tr'); const dados = {};
@@ -555,11 +560,11 @@ $('form-preco').addEventListener('submit', async e => {
 async function carregarCardapio() {
   const lista = await rest('confeitaria_produtos?select=*&order=ordem.asc');
   $('lista-cardapio').innerHTML = lista.map(p => `<tr data-produto="${p.id}">
-    <td><input data-c="nome" value="${esc(p.nome)}"></td>
-    <td>${esc(p.categoria)}</td>
-    <td><input data-c="preco" type="number" step="0.01" min="0" value="${p.preco}" style="width:100px"></td>
-    <td><input data-c="unidade" value="${esc(p.unidade)}" style="width:110px"></td>
-    <td><input data-c="ativo" type="checkbox" ${p.ativo ? 'checked' : ''}></td>
+    <td data-label="Nome"><input data-c="nome" value="${esc(p.nome)}"></td>
+    <td data-label="Categoria">${esc(p.categoria)}</td>
+    <td data-label="Preço (R$)"><input data-c="preco" type="number" step="0.01" min="0" value="${p.preco}" style="width:100px"></td>
+    <td data-label="Unidade"><input data-c="unidade" value="${esc(p.unidade)}" style="width:110px"></td>
+    <td data-label="Ativo"><input data-c="ativo" type="checkbox" ${p.ativo ? 'checked' : ''}></td>
     <td><button class="botao pequeno" data-salvar-produto="${p.id}">Salvar</button></td></tr>`).join('');
   document.querySelectorAll('[data-salvar-produto]').forEach(b => b.addEventListener('click', async () => {
     const tr = b.closest('tr'); const dados = {};

@@ -208,3 +208,36 @@ td input,td select{min-height:46px;padding:10px;margin:0}
   .cta-fixa .botao{flex:1;padding:13px 10px}
   body{padding-bottom:84px}
 }
+
+/* Preços oficiais na primeira dobra + resumo fixo do simulador */
+.precos-hero{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;max-width:640px;margin:28px auto 6px}
+.precos-hero a{display:grid;gap:1px;background:rgba(255,255,255,.82);border:1.5px solid var(--borda);
+  border-radius:16px;padding:12px 6px;text-decoration:none;color:var(--choco);box-shadow:var(--sombra-leve);min-height:44px}
+.precos-hero strong{font-family:var(--fonte-titulo);font-size:1.15rem;color:var(--rosa-forte)}
+.precos-hero span{font-size:.82rem;color:var(--suave);font-weight:700}
+.precos-hero b{font-size:1.02rem}
+.dica{display:block;margin-top:6px;color:var(--suave);font-weight:600;font-size:.85rem}
+@media (max-width:700px){
+  .hero{padding:34px 16px 52px}
+  .hero-emoji{font-size:2.6rem}
+  .precos-hero{gap:7px}
+  .precos-hero b{font-size:.95rem}
+  /* Resumo do simulador grudado acima da CTA fixa, respeitando safe-area */
+  .sim-resultado{position:sticky;bottom:calc(env(safe-area-inset-bottom,0px) + 92px);z-index:5;
+    box-shadow:var(--sombra)}
+}
+/* Painel sem rolagem lateral no iPhone: tabela vira cartão empilhado */
+@media (max-width:700px){
+  .tabela-wrap{overflow:visible;background:transparent;border:0;box-shadow:none}
+  table{min-width:0}
+  thead{display:none}
+  tbody tr{display:block;background:#fff;border:1px solid var(--borda);border-radius:var(--raio);
+    box-shadow:var(--sombra-leve);padding:10px 6px;margin-bottom:14px}
+  td{display:block;border-bottom:1px dashed #f6e6df;padding:10px 12px}
+  td:last-child{border-bottom:0}
+  td::before{content:attr(data-label);display:block;font-size:.78rem;font-weight:800;
+    text-transform:uppercase;letter-spacing:.4px;color:var(--suave);margin-bottom:4px}
+  td:not([data-label])::before,td[data-label=""]::before{display:none}
+  td input,td select{width:100%!important}
+  td[colspan]{text-align:center}
+}

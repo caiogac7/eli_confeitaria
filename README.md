@@ -9,7 +9,7 @@ importação de NFC-e por QR Code, mobile-first, pt-BR, America/Sao_Paulo).
 
 ## O que funciona
 
-- **Site**: cardápio vindo do banco, **simulador de preços de bolo**
+- **Site**: preços oficiais PP/P/M/G na primeira dobra, cardápio vindo do banco, **simulador de preços de bolo**
   (tamanho/peso/fatias, massa, recheio, cobertura, adicionais, preço estimado,
   preço por fatia e sinal de 50%), botão que transforma a simulação em
   encomenda já preenchida, formulário de encomenda gravando no banco.
@@ -98,7 +98,10 @@ Quem criar conta com e-mail não autorizado não enxerga pedidos nem estoque
   prefixadas `confeitaria_`, sem tocar nas tabelas de finanças).
   Migrations em `supabase/`: `schema.sql`, `002_sistema.sql`,
   `003_acesso.sql`, `004_simulador.sql`, `005_perfil_loja.sql`,
-  `006_precos_oficiais.sql`.
+  `006_precos_oficiais.sql`, `007_vinculos_codigos_cep.sql` (código interno,
+código da nota, vínculo lembrado e endereço da loja) e
+`008_proteger_backups.sql` (RLS + revoke nas tabelas `*_bkp_*`, que
+nasceram expostas à API pública).
 - A chave em `public/js/config.js` é a **publishable/anon** do Supabase:
   pública por desenho, protegida por RLS. Nunca colocar `service_role`/secret
   no código. Se um dia cadastrarem `SUPABASE_URL`/`SUPABASE_ANON_KEY` na

@@ -5,6 +5,16 @@
 <meta property="og:title" content="Delícias da Eli — Bolos sob encomenda em Teresópolis">
 <meta property="og:description" content="Cardápio com tamanho, fatias e preço. Simulador com valor por fatia e sinal de 50%.">
 <meta property="og:type" content="website">
+<meta property="og:url" content="https://eliconfeitaria.vercel.app/">
+<link rel="canonical" href="https://eliconfeitaria.vercel.app/">
+<meta name="keywords" content="bolos sob encomenda em Teresópolis, docinhos artesanais Teresópolis, bolo de aniversário Teresópolis, confeitaria Providência Teresópolis">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"Bakery","name":"Delícias da Eli",
+"description":"Bolos e doces artesanais sob encomenda em Teresópolis, RJ. Tamanhos PP a G, de 15 a 55 fatias, com preço transparente e sinal de 50%.",
+"url":"https://eliconfeitaria.vercel.app/","telephone":"+55-21-99124-7600",
+"address":{"@type":"PostalAddress","streetAddress":"Estrada Rio Bahia, km 66, Providência","addressLocality":"Teresópolis","addressRegion":"RJ","addressCountry":"BR"},
+"areaServed":"Teresópolis, RJ","priceRange":"R$ 115–R$ 260"}
+</script>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🧁%3C/text%3E%3C/svg%3E">
 <meta name="theme-color" content="#a92c50">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -19,7 +29,13 @@
 <h1>O bolo da festa,<br>feito pela Eli</h1>
 <p>Bolos e doces artesanais sob encomenda em Teresópolis. Escolha o tamanho pelo número de fatias, veja o preço na hora e reserve a data com sinal de 50%.</p>
 <a class="botao" href="#simulador">Simular meu bolo</a> <a class="botao claro" href="#cardapio">Ver cardápio e preços</a>
-<div class="selos"><span>🎂 PP a G · 15 a 55 fatias</span><span>💰 Sinal de 50% pra reservar</span><span>📍 Teresópolis, RJ</span></div></div>
+<div class="precos-hero" aria-label="Preços dos bolos por tamanho">
+<a href="#simulador"><strong>PP</strong><span>15 fatias</span><b>R$ 115</b></a>
+<a href="#simulador"><strong>P</strong><span>30 fatias</span><b>R$ 175</b></a>
+<a href="#simulador"><strong>M</strong><span>40 fatias</span><b>R$ 230</b></a>
+<a href="#simulador"><strong>G</strong><span>55 fatias</span><b>R$ 260</b></a>
+</div>
+<div class="selos"><span>💰 Sinal de 50% pra reservar</span><span>📍 Providência, Teresópolis/RJ</span></div></div>
 
 <section id="cardapio"><h2>Cardápio</h2>
 <p class="sub">Preços da tabela oficial. Encomendas com antecedência e sinal de 50%.</p>
@@ -31,7 +47,7 @@
 <label>Tamanho<select id="sim-tamanho"></select></label>
 <label>Massa<select id="sim-massa"></select></label>
 <label>Recheio<select id="sim-recheio"></select></label>
-<label>Cobertura<select id="sim-cobertura"></select></label>
+<label>Cobertura<select id="sim-cobertura"></select><small class="dica">Preços de cobertura ainda são de exemplo — a Eli confirma o valor final na encomenda.</small></label>
 <fieldset><legend>Adicionais</legend><div id="sim-adicionais" class="checks"></div></fieldset>
 <div id="sim-resultado" class="sim-resultado" role="status">Carregando opções…</div>
 <button class="botao" type="button" id="sim-encomendar">Encomendar este bolo</button>
@@ -65,6 +81,7 @@
 import { rest, brl, esc } from '/js/supabase.js';
 const emojis = { bolos: '🎂', doces: '🍬', kits: '🎁', Bolos: '🍰', Doces: '🍬', Salgados: '🥟', Pudins: '🍮', Sazonais: '🎁' };
 let simulacao = null;
+let whatsappLoja = '5521991247600';
 const fatiasDoProduto = p => {
   const m = `${p.unidade || ''} ${p.descricao || ''} ${p.nome || ''}`.match(/(\d+)\s*fatias/i);
   return m ? Number(m[1]) : 0;
@@ -96,6 +113,7 @@ rest('confeitaria_loja?select=*&id=eq.1').then(([loja]) => {
   if (loja.whatsapp_encomendas) {
     const digitos = loja.whatsapp_encomendas.replace(/\D/g, '');
     const numero = digitos.startsWith('55') ? digitos : '55' + digitos;
+    whatsappLoja = numero;
     document.getElementById('loja-contato').innerHTML =
       `Encomendas pelo WhatsApp: <a href="https://wa.me/${numero}" target="_blank" rel="noopener">${esc(loja.whatsapp_encomendas)}</a>`;
   }
@@ -195,7 +213,8 @@ document.getElementById('form').addEventListener('submit', async e => {
     await rest('confeitaria_encomendas', { method: 'POST', body: { ...dados, status: 'nova' }, prefer: 'return=minimal' });
     out.innerHTML = `🎉 <strong>Encomenda registrada, ${esc(dados.nome_cliente.split(' ')[0])}!</strong><br>` +
       `A Eli confirma pelo WhatsApp a disponibilidade, o valor final e o sinal de 50% pra reservar a data.` +
-      (dados.valor_estimado ? `<br>Valor estimado: <strong>${brl(dados.valor_estimado)}</strong> · sinal: <strong>${brl(dados.valor_estimado / 2)}</strong>` : '');
+      (dados.valor_estimado ? `<br>Valor estimado: <strong>${brl(dados.valor_estimado)}</strong> · sinal: <strong>${brl(dados.valor_estimado / 2)}</strong>` : '') +
+      `<br><a class="botao pequeno" target="_blank" rel="noopener" href="https://wa.me/${whatsappLoja}?text=${encodeURIComponent(`Oi, Eli! Sou ${dados.nome_cliente}, acabei de encomendar pelo site: ${dados.produto}${dados.data_entrega ? ' para ' + dados.data_entrega.split('-').reverse().join('/') : ''}. Pode confirmar?`)}">Confirmar no WhatsApp da Eli</a>`;
     e.target.reset(); simulacao = null;
     document.getElementById('encomenda-valor').classList.add('oculto');
   } catch (erro) { out.textContent = 'Não foi possível enviar: ' + erro.message; }
