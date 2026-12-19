@@ -3,10 +3,11 @@ import { rest, entrar, cadastrar, recuperarSenha, sair, usuario, entrarComGoogle
   brl, esc, dataBR } from '/js/supabase.js';
 import { linhasDoPdf, extrairDanfe } from '/js/nfce-pdf.js';
 import { parseHtmlNfce, detectarBloqueio } from '/js/nfce-html.js';
+import { ligarCep } from '/js/cep.js';
 
 const $ = id => document.getElementById(id);
 const STATUS = { nova: 'Nova', confirmada: 'Confirmada', em_producao: 'Em produção', pronta: 'Pronta', entregue: 'Entregue', cancelada: 'Cancelada' };
-let estoque = [], previaNfce = null;
+let estoque = [], previaNfce = null, vinculosNfce = [];
 
 function toast(msg) {
   const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg;
@@ -105,7 +106,8 @@ async function carregarEstoque() {
   estoque = await rest('confeitaria_estoque?select=*&ativo=eq.true&order=nome.asc');
   $('lista-estoque').innerHTML = estoque.length ? estoque.map(i => {
     const baixo = Number(i.quantidade) <= Number(i.estoque_minimo);
-    return `<tr><td><strong>${esc(i.nome)}</strong></td>
+    return `<tr><td><span class="badge">#${esc(i.codigo_interno ?? '—')}</span></td>
+    <td><strong>${esc(i.nome)}</strong>${i.codigo_nfce ? `<br><small>cód. nota: ${esc(i.codigo_nfce)}</small>` : ''}</td>
     <td>${Number(i.quantidade)} ${esc(i.unidade)} ${baixo ? '<span class="badge baixo">estoque baixo</span>' : ''}</td>
     <td>${brl(i.custo_medio)}</td><td>${brl(i.ultimo_custo)}</td><td>${Number(i.estoque_minimo)}</td>
     <td>${i.validade ? esc(i.validade.split('-').reverse().join('/')) : '—'}</td>
@@ -114,7 +116,7 @@ async function carregarEstoque() {
       <button class="botao pequeno secundario" data-mov="saida" data-id="${i.id}">− Saída</button>
       <button class="botao pequeno secundario" data-mov="ajuste" data-id="${i.id}">Ajustar</button>
     </div></td></tr>`;
-  }).join('') : '<tr><td colspan="7">Nenhum item. Adicione acima ou importe uma NFC-e.</td></tr>';
+  }).join('') : '<tr><td colspan="8">Nenhum item. Adicione acima ou importe uma NFC-e.</td></tr>';
   document.querySelectorAll('[data-mov]').forEach(b => b.addEventListener('click', () => movimentar(b.dataset.id, b.dataset.mov)));
   const movs = await rest('confeitaria_movimentacoes?select=*,confeitaria_estoque(nome,unidade)&order=criado_em.desc&limit=30');
   $('lista-movimentacoes').innerHTML = movs.length ? movs.map(m => `<tr>
@@ -408,32 +410,52 @@ $('nfce-arquivo-pagina').addEventListener('change', async e => {
   e.target.value = '';
   if (arquivo) importarConteudoConsulta(await arquivo.text());
 });
-const itemManual = () => ({ descricao: '', quantidade: 1, unidade: 'UN', valorUnitario: 0, valorTotal: 0, importar: true, manual: true });
+const itemManual = () => ({ codigo: '', descricao: '', quantidade: 1, unidade: 'UN', valorUnitario: 0, valorTotal: 0, importar: true, manual: true });
+// Vínculo lembrado: por código do produto na nota; sem código, pela descrição.
+const normalizarDescricao = d => String(d || '').toLowerCase()
+  .normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+const chaveVinculo = i => i.codigo ? `cod:${String(i.codigo).trim()}`
+  : `desc:${normalizarDescricao(i.descricao)}`;
+async function carregarVinculos() {
+  try { vinculosNfce = await rest('confeitaria_nfce_vinculos?select=*'); }
+  catch { vinculosNfce = []; }
+}
+const vinculoLembrado = i => vinculosNfce.find(v => v.chave === chaveVinculo(i));
 function mostrarPrevia() {
   $('nfce-previa').classList.remove('oculto');
   $('nfce-info').textContent = previaNfce.chave_acesso
     ? `Chave de acesso: ${previaNfce.chave_acesso}` : 'Sem chave de acesso (importação manual).';
   $('nfce-itens').innerHTML = previaNfce.itens.map((i, idx) => `<tr>
     <td><input type="checkbox" data-campo="importar" data-idx="${idx}" ${i.importar ? 'checked' : ''}></td>
+    <td><input data-campo="codigo" data-idx="${idx}" value="${esc(i.codigo || '')}" placeholder="—" style="width:96px"></td>
     <td><input data-campo="descricao" data-idx="${idx}" value="${esc(i.descricao)}" placeholder="Descrição do item"></td>
     <td><input data-campo="quantidade" data-idx="${idx}" type="number" step="0.001" min="0" value="${i.quantidade}"></td>
     <td><input data-campo="unidade" data-idx="${idx}" value="${esc(i.unidade)}" style="width:70px"></td>
     <td><input data-campo="valorUnitario" data-idx="${idx}" type="number" step="0.0001" min="0" value="${i.valorUnitario}"></td>
     <td>${brl(i.quantidade * i.valorUnitario)}</td>
     <td><select data-campo="item_id" data-idx="${idx}">
-      <option value="">➕ Criar item novo</option>
-      ${estoque.map(e => `<option value="${e.id}" ${sugerirItem(i) === e.id ? 'selected' : ''}>${esc(e.nome)} (${esc(e.unidade)})</option>`).join('')}
-    </select></td></tr>`).join('');
+      <option value="" ${!sugerirItem(i) ? 'selected' : ''}>➕ Criar insumo novo</option>
+      ${estoque.map(e => `<option value="${e.id}" ${sugerirItem(i) === e.id ? 'selected' : ''}>#${esc(e.codigo_interno ?? '—')} ${esc(e.nome)} (${esc(e.unidade)})</option>`).join('')}
+    </select>${vinculoLembrado(i) ? '<br><span class="badge ok">vínculo lembrado</span>' : ''}</td></tr>`).join('');
   document.querySelectorAll('#nfce-itens [data-campo]').forEach(el =>
     el.addEventListener('change', () => {
       const i = previaNfce.itens[Number(el.dataset.idx)];
       const campo = el.dataset.campo;
       i[campo] = campo === 'importar' ? el.checked
         : ['quantidade', 'valorUnitario'].includes(campo) ? Number(el.value) || 0 : el.value;
+      if (campo === 'item_id') i.vinculoManual = true; // escolha explícita vence o lembrado
       if (campo === 'quantidade' || campo === 'valorUnitario') mostrarPrevia();
     }));
 }
 function sugerirItem(itemNota) {
+  if (itemNota.vinculoManual) return itemNota.item_id || '';
+  const lembrado = vinculoLembrado(itemNota);
+  if (lembrado && estoque.some(e => e.id === lembrado.item_id)) return lembrado.item_id;
+  if (itemNota.codigo) {
+    const porCodigo = estoque.find(e => e.codigo_nfce &&
+      String(e.codigo_nfce) === String(itemNota.codigo));
+    if (porCodigo) return porCodigo.id;
+  }
   const desc = (itemNota.descricao || '').toLowerCase();
   const achado = estoque.find(e => desc && (desc.includes(e.nome.toLowerCase()) || e.nome.toLowerCase().includes(desc.slice(0, 12))));
   return achado?.id || '';
@@ -454,13 +476,26 @@ $('nfce-confirmar').addEventListener('click', async () => {
       notaId = nota.id;
     }
     for (const i of itens) {
-      let itemId = i.item_id;
+      let itemId = i.vinculoManual ? i.item_id : sugerirItem(i);
       if (!itemId) {
         const unidade = (i.unidade || 'un').toLowerCase();
         const [novo] = await rest('confeitaria_estoque', { method: 'POST', body: {
-          nome: i.descricao.trim().slice(0, 160), unidade, quantidade: 0 } });
+          nome: i.descricao.trim().slice(0, 160), unidade, quantidade: 0,
+          codigo_nfce: i.codigo ? String(i.codigo) : null } });
         itemId = novo.id;
+      } else if (i.codigo) {
+        // Guarda o código da nota no insumo vinculado (se ainda não tiver).
+        const atual = estoque.find(e => e.id === itemId);
+        if (atual && !atual.codigo_nfce)
+          await rest(`confeitaria_estoque?id=eq.${itemId}`,
+            { method: 'PATCH', body: { codigo_nfce: String(i.codigo) } }).catch(() => {});
       }
+      // Lembra o vínculo para a próxima importação do mesmo produto.
+      await rest('confeitaria_nfce_vinculos?on_conflict=chave', { method: 'POST',
+        prefer: 'resolution=merge-duplicates,return=representation',
+        body: { chave: chaveVinculo(i), codigo: i.codigo ? String(i.codigo) : null,
+          descricao: i.descricao.trim().slice(0, 200), item_id: itemId,
+          atualizado_em: new Date().toISOString() } }).catch(() => {});
       await rest('rpc/confeitaria_registrar_movimentacao', { method: 'POST', body: {
         p_item_id: itemId, p_tipo: 'entrada', p_quantidade: i.quantidade,
         p_custo_unitario: i.valorUnitario || null, p_origem: 'nfce', p_nota_id: notaId,
@@ -468,7 +503,7 @@ $('nfce-confirmar').addEventListener('click', async () => {
     }
     toast(`${itens.length} item(ns) entraram no estoque.`);
     previaNfce = null; $('nfce-previa').classList.add('oculto');
-    carregarEstoque(); carregarNotas(); carregarResumo();
+    carregarEstoque(); carregarNotas(); carregarResumo(); carregarVinculos();
   } catch (e) { erro(e); }
 });
 async function carregarNotas() {
@@ -551,7 +586,7 @@ $('form-produto').addEventListener('submit', async e => {
 
 // ---------- Meu perfil / dados da loja ----------
 const CAMPOS_PERFIL = ['nome_exibicao', 'telefone', 'cep', 'rua', 'numero', 'complemento', 'bairro', 'cidade', 'uf'];
-const CAMPOS_LOJA = ['nome_loja', 'whatsapp_encomendas', 'endereco_retirada', 'cidade', 'uf'];
+const CAMPOS_LOJA = ['nome_loja', 'whatsapp_encomendas', 'cep', 'rua', 'numero', 'complemento', 'bairro', 'endereco_retirada', 'cidade', 'uf'];
 function preencherFormulario(formId, dados, campos) {
   const form = $(formId);
   for (const campo of campos) {
@@ -600,6 +635,10 @@ $('form-loja').addEventListener('submit', async e => {
   const dados = { id: 1, ...lerFormulario('form-loja', CAMPOS_LOJA),
     atualizado_em: new Date().toISOString() };
   if (!dados.nome_loja) return toast('Informe o nome da loja.');
+  // Endereço exibido no site montado a partir dos campos (se rua preenchida).
+  if (dados.rua) dados.endereco_retirada = [
+    [dados.rua, dados.numero].filter(Boolean).join(', '),
+    dados.complemento, dados.bairro].filter(Boolean).join(' — ');
   try {
     await rest('confeitaria_loja?on_conflict=id',
       { method: 'POST', body: dados, prefer: 'resolution=merge-duplicates,return=representation' });
@@ -609,6 +648,14 @@ $('form-loja').addEventListener('submit', async e => {
     $('loja-resultado').innerHTML = `<span class="erro">${esc(err.message)}</span>`;
   }
 });
+
+// CEP automático (Correios/ViaCEP) nos dois formulários de endereço.
+for (const formId of ['form-perfil', 'form-loja']) {
+  ligarCep($(formId), {
+    aoEncontrar: e => toast(`CEP encontrado: ${e.rua || e.cidade}${e.bairro ? ', ' + e.bairro : ''}. Confira e preencha o número.`),
+    aoNaoEncontrar: () => toast('CEP não encontrado na base dos Correios. Preencha o endereço manualmente.')
+  });
+}
 
 // ---------- Resumo ----------
 async function carregarResumo() {
@@ -630,7 +677,7 @@ async function carregarResumo() {
   } catch (e) { erro(e); }
 }
 async function carregarTudo() {
-  await Promise.allSettled([carregarPedidos(), carregarEstoque(), carregarNotas(), carregarPrecos(), carregarCardapio(), carregarPerfil(), carregarResumo()]);
+  await Promise.allSettled([carregarPedidos(), carregarEstoque(), carregarNotas(), carregarPrecos(), carregarCardapio(), carregarPerfil(), carregarResumo(), carregarVinculos()]);
 }
 // Volta do login com Google: grava a sessão (nome/foto automáticos) e entra.
 processarRetornoOAuth()

@@ -81,7 +81,7 @@
       <button class="botao" type="submit">Adicionar item</button>
     </form>
     <div class="tabela-wrap"><table><thead><tr>
-      <th>Item</th><th>Saldo</th><th>Custo médio</th><th>Último custo</th><th>Mínimo</th><th>Validade</th><th>Movimentar</th>
+      <th>Cód.</th><th>Item</th><th>Saldo</th><th>Custo médio</th><th>Último custo</th><th>Mínimo</th><th>Validade</th><th>Movimentar</th>
     </tr></thead><tbody id="lista-estoque"></tbody></table></div>
     <h3>Últimas movimentações</h3>
     <div class="tabela-wrap"><table><thead><tr>
@@ -124,7 +124,7 @@
       <h3>Prévia dos itens</h3>
       <p class="sub" id="nfce-info"></p>
       <div class="tabela-wrap"><table><thead><tr>
-        <th>Importar?</th><th>Descrição na nota</th><th>Qtd</th><th>Un</th><th>Valor unit.</th><th>Total</th><th>Item de estoque</th>
+        <th>Importar?</th><th>Código na nota</th><th>Descrição na nota</th><th>Qtd</th><th>Un</th><th>Valor unit.</th><th>Total</th><th>Vincular ao insumo</th>
       </tr></thead><tbody id="nfce-itens"></tbody></table></div>
       <div class="linha-acoes" style="margin-top:14px">
         <button class="botao secundario" id="nfce-adicionar-manual">+ Adicionar item manualmente</button>
@@ -195,9 +195,14 @@
     <form id="form-loja" class="cartao-form">
       <label>Nome da loja<input name="nome_loja" maxlength="120" required placeholder="Delícias da Eli"></label>
       <label>WhatsApp de encomendas<input name="whatsapp_encomendas" maxlength="30" inputmode="tel" placeholder="Ex.: (21) 99999-9999"></label>
-      <label>Endereço de retirada<input name="endereco_retirada" maxlength="300" placeholder="Ex.: Rua ..., nº ..., bairro — combinar pelo WhatsApp"></label>
+      <label>CEP<input name="cep" maxlength="12" inputmode="numeric" autocomplete="postal-code" placeholder="Ex.: 25960-000 — rua e bairro vêm sozinhos"></label>
+      <label>Rua / Avenida<input name="rua" maxlength="200" placeholder="Preenchido pelo CEP"></label>
+      <label>Número<input name="numero" maxlength="30" placeholder="Ex.: 1200 ou km 66"></label>
+      <label>Complemento<input name="complemento" maxlength="120" placeholder="Ex.: casa, fundos"></label>
+      <label>Bairro<input name="bairro" maxlength="120" placeholder="Preenchido pelo CEP"></label>
       <label>Cidade<input name="cidade" maxlength="120" placeholder="Teresópolis"></label>
       <label>UF<input name="uf" maxlength="2" style="text-transform:uppercase" placeholder="RJ"></label>
+      <label>Endereço de retirada (como aparece no site)<input name="endereco_retirada" maxlength="300" placeholder="Montado a partir dos campos acima ao salvar"></label>
       <button class="botao" type="submit">Salvar dados da loja</button>
       <div id="loja-resultado" role="status"></div>
     </form>
