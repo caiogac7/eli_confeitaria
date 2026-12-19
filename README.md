@@ -1,33 +1,73 @@
-# Eli Confeitaria
+# Delícias da Eli — site e sistema da confeitaria
 
-Site da confeitaria da Eli Oliveira Oliveira (Teresópolis, RJ), primeira versão.
+Site público: https://eliconfeitaria.vercel.app
+Painel (login): https://eliconfeitaria.vercel.app/painel
 
-## O que tem
-- Página inicial, cardápio e formulário de encomenda (`public/index.html`)
-- Cardápio vindo do Supabase (`api/produtos.js`), com reserva embutida se o banco falhar
-- Encomendas salvas no Supabase (`api/encomenda.js`)
-- Banco: tabelas `confeitaria_produtos` e `confeitaria_encomendas` (SQL em `supabase/schema.sql`), com RLS: público só lê produtos ativos e só insere encomenda; ninguém lê encomendas pelo site.
+Ideias, nome, regras e parser de NFC-e reaproveitados do projeto
+`caiogac7/delicias-da-eli` (vitrine + gestão, custo/margem, sinal de reserva,
+importação de NFC-e por QR Code, mobile-first, pt-BR, America/Sao_Paulo).
 
-## Como trocar as informações
-- **Nome da loja**: procurar "Eli Confeitaria" em `public/index.html`.
-- **WhatsApp oficial**: ainda não cadastrado; quando tiver, adicionar botão/link `https://wa.me/55DDDNUMERO` no cabeçalho e no rodapé. Nunca usar número de exemplo.
-- **Sabores e preços reais**: editar a tabela `confeitaria_produtos` no Supabase (Table Editor), ou rodar um `UPDATE` — sempre com backup `SELECT ... INTO` antes, regra do Caio.
-- **Fotos**: colocar a URL da foto na coluna `imagem_url` do produto (a exibição da foto entra na próxima versão) ou trocar os emojis dos cards.
+## O que funciona
 
-## Como ver as encomendas
-Supabase → projeto → Table Editor → `confeitaria_encomendas`. Colunas: nome, WhatsApp, produto, quantidade, data desejada, observações, status (`nova` → `confirmada` → `em_producao` → `entregue`/`cancelada`).
+- **Site**: cardápio vindo do banco, **simulador de preços de bolo**
+  (tamanho/peso/fatias, massa, recheio, cobertura, adicionais, preço estimado,
+  preço por fatia e sinal de 50%), botão que transforma a simulação em
+  encomenda já preenchida, formulário de encomenda gravando no banco.
+- **Painel logado** (`/painel`): resumo, **pedidos** com mudança de status
+  (nova → confirmada → em produção → pronta → entregue/cancelada),
+  **estoque** de insumos com entrada/saída/ajuste, custo médio e último custo,
+  estoque mínimo com alerta, validade e histórico de movimentações,
+  **importação de NFC-e** por câmera (QR Code), URL ou chave, com prévia
+  editável, vínculo com item existente ou novo e bloqueio de nota duplicada,
+  **preços do simulador** editáveis e **cardápio** editável.
 
-## Variáveis de ambiente (Vercel)
-`SUPABASE_URL` e `SUPABASE_ANON_KEY` (chave pública/anon; a segurança é o RLS). Nunca colocar a chave `service_role` no site.
+## Primeiro acesso (Eli e Caio)
 
-## Pendências desta primeira versão
-Nome comercial definitivo, WhatsApp oficial, sabores/preços reais, fotos dos bolos e área de entrega/taxa.
+Só os e-mails autorizados entram no painel (tabela
+`confeitaria_usuarios_autorizados`): `elicc322@gmail.com` e
+`caiogarcia2020@gmail.com`. Para liberar outro e-mail, inserir nessa tabela
+via SQL no Supabase.
 
-## Publicação
-Site no ar em https://eliconfeitaria.vercel.app (projeto Vercel `eli_confeitaria`, repo `caiogac7/eli_confeitaria`, publicado em 19/12/2026).
+1. Abrir `/painel`.
+2. Digitar o e-mail autorizado e criar uma senha (só você sabe).
+3. Clicar em **"Primeiro acesso: criar minha conta"**. Depois, é só entrar
+   com e-mail e senha. "Esqueci minha senha" envia link de recuperação.
 
-Para ligar o banco em produção, cadastrar na Vercel (projeto `eli_confeitaria` → Settings → Environment Variables, ambientes Production/Preview):
-- `SUPABASE_URL` = `https://ncpdgcxoziekwuralwzx.supabase.co`
-- `SUPABASE_ANON_KEY` = chave anon do projeto Supabase (Project Settings → API)
+Quem criar conta com e-mail não autorizado não enxerga pedidos nem estoque
+(bloqueio por RLS no banco).
 
-Depois, redeploy de produção. Enquanto as variáveis não existirem, `/api/produtos` responde "Banco ainda não configurado" e o cardápio usa a reserva embutida.
+## Importar estoque pela NFC-e
+
+1. Painel → aba **Importar NFC-e** → **Escanear QR Code** (câmera do celular)
+   ou cole a URL do QR / a chave de 44 dígitos.
+2. O sistema busca os itens na consulta pública da SEFAZ (só portais fiscais
+   `.gov.br`). Se a SEFAZ pedir captcha ou mudar o layout, a prévia abre para
+   lançar os itens manualmente, com link para a consulta da nota.
+3. Confira a prévia: descrição, quantidade, unidade, valor unitário e em qual
+   item de estoque cada linha entra (existente ou novo).
+4. **Confirmar importação**: gera entrada no estoque, atualiza custo médio e
+   último custo, e registra a chave da nota para não importar duplicado.
+
+## Trocar conteúdo
+
+- **Preços do simulador e cardápio**: direto no painel (abas próprias).
+- **Nome/WhatsApp/fotos**: nome atual "Delícias da Eli" (do projeto antigo);
+  WhatsApp oficial ainda não cadastrado — quando tiver, colocar no rodapé e na
+  confirmação em `public/index.html`. Fotos: campo `imagem_url` em
+  `confeitaria_produtos`.
+- **Sabores/preços oficiais**: os atuais são de exemplo; editar no painel.
+
+## Técnica
+
+- Front estático em `public/` (HTML/CSS/JS puro), funções em `api/`
+  (`produtos`, `encomenda`, `nfce`) na Vercel. Commit na `main` publica.
+- Banco Supabase (projeto compartilhado com o Controle de Finanças; tabelas
+  prefixadas `confeitaria_`, sem tocar nas tabelas de finanças).
+  Migrations em `supabase/`: `schema.sql`, `002_sistema.sql`,
+  `003_acesso.sql`, `004_simulador.sql`.
+- A chave em `public/js/config.js` é a **publishable/anon** do Supabase:
+  pública por desenho, protegida por RLS. Nunca colocar `service_role`/secret
+  no código. Se um dia cadastrarem `SUPABASE_URL`/`SUPABASE_ANON_KEY` na
+  Vercel, as funções `api/` passam a usar as variáveis.
+- Regra do Caio: backup com `SELECT ... INTO` antes de UPDATE/DELETE/TRUNCATE
+  em massa no banco.

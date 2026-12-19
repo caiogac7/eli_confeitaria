@@ -1,0 +1,342 @@
+import { rest, entrar, cadastrar, recuperarSenha, sair, usuario, brl, esc, dataBR } from '/js/supabase.js';
+
+const $ = id => document.getElementById(id);
+const STATUS = { nova: 'Nova', confirmada: 'Confirmada', em_producao: 'Em produção', pronta: 'Pronta', entregue: 'Entregue', cancelada: 'Cancelada' };
+let estoque = [], previaNfce = null;
+
+function toast(msg) {
+  const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg;
+  document.body.appendChild(t); setTimeout(() => t.remove(), 4200);
+}
+const erro = e => toast('Erro: ' + e.message);
+
+// ---------- Login ----------
+async function mostrarPainel() {
+  const u = usuario();
+  if (!u) { $('tela-login').classList.remove('oculto'); $('tela-painel').classList.add('oculto'); $('sair').classList.add('oculto'); return; }
+  // confirma acesso autorizado (RLS): se não tiver, pedidos voltam vazios e avisamos
+  $('tela-login').classList.add('oculto'); $('tela-painel').classList.remove('oculto'); $('sair').classList.remove('oculto');
+  $('boas-vindas').textContent = `Olá! Você entrou como ${u.email}.`;
+  await carregarTudo();
+}
+$('form-login').addEventListener('submit', async e => {
+  e.preventDefault();
+  const f = Object.fromEntries(new FormData(e.target).entries());
+  try { await entrar(f.email.trim().toLowerCase(), f.senha); mostrarPainel(); }
+  catch (err) { $('login-resultado').innerHTML = `<span class="erro">${esc(err.message)}</span>`; }
+});
+$('btn-cadastrar').addEventListener('click', async () => {
+  const f = Object.fromEntries(new FormData($('form-login')).entries());
+  if (!f.email || !f.senha) return toast('Preencha e-mail e senha primeiro.');
+  try {
+    await cadastrar(f.email.trim().toLowerCase(), f.senha);
+    toast('Conta criada! Entrando…'); mostrarPainel();
+  } catch (err) { $('login-resultado').innerHTML = `<span class="erro">${esc(err.message)}</span>`; }
+});
+$('btn-recuperar').addEventListener('click', async () => {
+  const email = document.querySelector('[name=email]').value.trim().toLowerCase();
+  if (!email) return toast('Digite seu e-mail primeiro.');
+  try { await recuperarSenha(email); toast('Se o e-mail tiver conta, o link de recuperação foi enviado.'); }
+  catch (err) { erro(err); }
+});
+$('sair').addEventListener('click', e => { e.preventDefault(); sair(); mostrarPainel(); });
+
+// ---------- Abas ----------
+document.querySelectorAll('.aba').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('.aba').forEach(x => x.classList.toggle('ativa', x === b));
+  for (const nome of ['pedidos', 'estoque', 'nfce', 'precos', 'cardapio'])
+    $('aba-' + nome).classList.toggle('oculto', nome !== b.dataset.aba);
+}));
+
+// ---------- Pedidos ----------
+async function carregarPedidos() {
+  const filtro = $('filtro-status').value;
+  const q = 'confeitaria_encomendas?select=*&order=criado_em.desc' + (filtro ? `&status=eq.${filtro}` : '');
+  const lista = await rest(q);
+  $('lista-pedidos').innerHTML = lista.length ? lista.map(p => `<tr>
+    <td><strong>${esc(p.nome_cliente)}</strong><br>${esc(p.whatsapp)}</td>
+    <td>${esc(p.produto)} × ${p.quantidade}${p.observacoes ? `<br><small>${esc(p.observacoes)}</small>` : ''}</td>
+    <td>${p.data_entrega ? esc(p.data_entrega.split('-').reverse().join('/')) : '—'}</td>
+    <td>${p.valor_estimado ? brl(p.valor_estimado) : '—'}</td>
+    <td><select data-pedido="${p.id}">${Object.entries(STATUS).map(([v, r]) =>
+      `<option value="${v}" ${v === p.status ? 'selected' : ''}>${r}</option>`).join('')}</select></td>
+    <td>${dataBR(p.criado_em)}</td></tr>`).join('')
+    : '<tr><td colspan="6">Nenhum pedido ainda.</td></tr>';
+  document.querySelectorAll('[data-pedido]').forEach(sel => sel.addEventListener('change', async () => {
+    try {
+      await rest(`confeitaria_encomendas?id=eq.${sel.dataset.pedido}`,
+        { method: 'PATCH', body: { status: sel.value, atualizado_em: new Date().toISOString() } });
+      toast('Pedido atualizado para ' + STATUS[sel.value] + '.'); carregarResumo();
+    } catch (e) { erro(e); }
+  }));
+  return lista;
+}
+$('filtro-status').addEventListener('change', () => carregarPedidos().catch(erro));
+$('recarregar-pedidos').addEventListener('click', () => carregarTudo().catch(erro));
+
+// ---------- Estoque ----------
+async function carregarEstoque() {
+  estoque = await rest('confeitaria_estoque?select=*&ativo=eq.true&order=nome.asc');
+  $('lista-estoque').innerHTML = estoque.length ? estoque.map(i => {
+    const baixo = Number(i.quantidade) <= Number(i.estoque_minimo);
+    return `<tr><td><strong>${esc(i.nome)}</strong></td>
+    <td>${Number(i.quantidade)} ${esc(i.unidade)} ${baixo ? '<span class="badge baixo">estoque baixo</span>' : ''}</td>
+    <td>${brl(i.custo_medio)}</td><td>${brl(i.ultimo_custo)}</td><td>${Number(i.estoque_minimo)}</td>
+    <td>${i.validade ? esc(i.validade.split('-').reverse().join('/')) : '—'}</td>
+    <td><div class="linha-acoes">
+      <button class="botao pequeno" data-mov="entrada" data-id="${i.id}">+ Entrada</button>
+      <button class="botao pequeno secundario" data-mov="saida" data-id="${i.id}">− Saída</button>
+      <button class="botao pequeno secundario" data-mov="ajuste" data-id="${i.id}">Ajustar</button>
+    </div></td></tr>`;
+  }).join('') : '<tr><td colspan="7">Nenhum item. Adicione acima ou importe uma NFC-e.</td></tr>';
+  document.querySelectorAll('[data-mov]').forEach(b => b.addEventListener('click', () => movimentar(b.dataset.id, b.dataset.mov)));
+  const movs = await rest('confeitaria_movimentacoes?select=*,confeitaria_estoque(nome,unidade)&order=criado_em.desc&limit=30');
+  $('lista-movimentacoes').innerHTML = movs.length ? movs.map(m => `<tr>
+    <td>${dataBR(m.criado_em)}</td><td>${esc(m.confeitaria_estoque?.nome || '')}</td>
+    <td><span class="badge ${m.tipo === 'entrada' ? 'ok' : ''}">${esc(m.tipo)}</span></td>
+    <td>${Number(m.quantidade)}</td><td>${esc(m.origem)}</td><td>${esc(m.observacao || '')}</td></tr>`).join('')
+    : '<tr><td colspan="6">Sem movimentações ainda.</td></tr>';
+}
+async function movimentar(id, tipo) {
+  const item = estoque.find(i => i.id === id);
+  const rotulo = tipo === 'ajuste' ? `Saldo atual: ${item.quantidade}. Qual é o saldo correto?`
+    : `Quantidade de ${tipo} de ${item.nome} (${item.unidade}):`;
+  const qtd = Number(String(prompt(rotulo) || '').replace(',', '.'));
+  if (!qtd && qtd !== 0) return;
+  let custo = null;
+  if (tipo === 'entrada') {
+    custo = Number(String(prompt('Custo por unidade (R$), deixe vazio para manter:') || '').replace(',', '.')) || null;
+  }
+  try {
+    await rest('rpc/confeitaria_registrar_movimentacao', { method: 'POST', body: {
+      p_item_id: id, p_tipo: tipo, p_quantidade: qtd, p_custo_unitario: custo,
+      p_origem: tipo === 'ajuste' ? 'ajuste' : 'manual' } });
+    toast('Movimentação registrada.'); carregarEstoque(); carregarResumo();
+  } catch (e) { erro(e); }
+}
+$('form-item').addEventListener('submit', async e => {
+  e.preventDefault();
+  const f = Object.fromEntries(new FormData(e.target).entries());
+  try {
+    const [item] = await rest('confeitaria_estoque', { method: 'POST', body: {
+      nome: f.nome.trim(), unidade: f.unidade, quantidade: 0,
+      estoque_minimo: Number(f.estoque_minimo) || 0, validade: f.validade || null } });
+    if (Number(f.quantidade) > 0) {
+      await rest('rpc/confeitaria_registrar_movimentacao', { method: 'POST', body: {
+        p_item_id: item.id, p_tipo: 'entrada', p_quantidade: Number(f.quantidade),
+        p_custo_unitario: Number(f.custo) || null, p_origem: 'manual', p_observacao: 'Saldo inicial' } });
+    }
+    toast('Item adicionado ao estoque.'); e.target.reset(); carregarEstoque(); carregarResumo();
+  } catch (err) { erro(err); }
+});
+
+// ---------- NFC-e ----------
+let leitor = null;
+$('btn-camera').addEventListener('click', async () => {
+  if (!window.Html5Qrcode) return toast('Leitor de QR não carregou. Cole a URL abaixo.');
+  try {
+    leitor = new Html5Qrcode('leitor-qr');
+    $('btn-parar-camera').classList.remove('oculto');
+    await leitor.start({ facingMode: 'environment' }, { fps: 10, qrbox: 250 },
+      texto => { pararCamera(); buscarNfce(texto); },
+      () => {});
+  } catch (e) { toast('Não consegui abrir a câmera: ' + e.message + ' Cole a URL abaixo.'); }
+});
+async function pararCamera() {
+  try { await leitor?.stop(); } catch { /* já parada */ }
+  $('btn-parar-camera').classList.add('oculto'); $('leitor-qr').innerHTML = '';
+}
+$('btn-parar-camera').addEventListener('click', pararCamera);
+$('form-nfce').addEventListener('submit', e => {
+  e.preventDefault();
+  buscarNfce(new FormData(e.target).get('url'));
+});
+async function buscarNfce(entrada) {
+  const texto = String(entrada || '').trim();
+  if (!texto) return toast('Cole a URL do QR Code ou a chave de 44 dígitos.');
+  const chave = (texto.replace(/\D/g, '').match(/\d{44}/) || [])[0] || '';
+  $('nfce-resultado').textContent = 'Buscando a nota no portal da SEFAZ…';
+  let dados = null;
+  if (/^https?:\/\//i.test(texto)) {
+    try {
+      const r = await fetch('/api/nfce', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: texto }) });
+      dados = await r.json();
+    } catch { dados = null; }
+  }
+  previaNfce = {
+    chave_acesso: dados?.chave_acesso || chave,
+    url_consulta: dados?.url_consulta || (/^https?:\/\//i.test(texto) ? texto : null),
+    valor_total: dados?.valor_total || null,
+    itens: (dados?.itens || []).map(i => ({ ...i, importar: true }))
+  };
+  $('nfce-resultado').innerHTML = dados?.erro
+    ? `<span class="erro">${esc(dados.erro)}</span>` +
+      (previaNfce.url_consulta ? ` <a href="${esc(previaNfce.url_consulta)}" target="_blank" rel="noopener">Abrir consulta da nota</a>` : '')
+    : `Nota lida: ${previaNfce.itens.length} item(ns), total ${brl(previaNfce.valor_total)}. Confira a prévia e confirme.`;
+  if (!previaNfce.itens.length) previaNfce.itens.push(itemManual());
+  mostrarPrevia();
+}
+const itemManual = () => ({ descricao: '', quantidade: 1, unidade: 'UN', valorUnitario: 0, valorTotal: 0, importar: true, manual: true });
+function mostrarPrevia() {
+  $('nfce-previa').classList.remove('oculto');
+  $('nfce-info').textContent = previaNfce.chave_acesso
+    ? `Chave de acesso: ${previaNfce.chave_acesso}` : 'Sem chave de acesso (importação manual).';
+  $('nfce-itens').innerHTML = previaNfce.itens.map((i, idx) => `<tr>
+    <td><input type="checkbox" data-campo="importar" data-idx="${idx}" ${i.importar ? 'checked' : ''}></td>
+    <td><input data-campo="descricao" data-idx="${idx}" value="${esc(i.descricao)}" placeholder="Descrição do item"></td>
+    <td><input data-campo="quantidade" data-idx="${idx}" type="number" step="0.001" min="0" value="${i.quantidade}"></td>
+    <td><input data-campo="unidade" data-idx="${idx}" value="${esc(i.unidade)}" style="width:70px"></td>
+    <td><input data-campo="valorUnitario" data-idx="${idx}" type="number" step="0.0001" min="0" value="${i.valorUnitario}"></td>
+    <td>${brl(i.quantidade * i.valorUnitario)}</td>
+    <td><select data-campo="item_id" data-idx="${idx}">
+      <option value="">➕ Criar item novo</option>
+      ${estoque.map(e => `<option value="${e.id}" ${sugerirItem(i) === e.id ? 'selected' : ''}>${esc(e.nome)} (${esc(e.unidade)})</option>`).join('')}
+    </select></td></tr>`).join('');
+  document.querySelectorAll('#nfce-itens [data-campo]').forEach(el =>
+    el.addEventListener('change', () => {
+      const i = previaNfce.itens[Number(el.dataset.idx)];
+      const campo = el.dataset.campo;
+      i[campo] = campo === 'importar' ? el.checked
+        : ['quantidade', 'valorUnitario'].includes(campo) ? Number(el.value) || 0 : el.value;
+      if (campo === 'quantidade' || campo === 'valorUnitario') mostrarPrevia();
+    }));
+}
+function sugerirItem(itemNota) {
+  const desc = (itemNota.descricao || '').toLowerCase();
+  const achado = estoque.find(e => desc && (desc.includes(e.nome.toLowerCase()) || e.nome.toLowerCase().includes(desc.slice(0, 12))));
+  return achado?.id || '';
+}
+$('nfce-adicionar-manual').addEventListener('click', () => { previaNfce.itens.push(itemManual()); mostrarPrevia(); });
+$('nfce-confirmar').addEventListener('click', async () => {
+  const itens = previaNfce.itens.filter(i => i.importar && i.descricao.trim() && i.quantidade > 0);
+  if (!itens.length) return toast('Nenhum item válido para importar.');
+  try {
+    let notaId = null;
+    if (previaNfce.chave_acesso) {
+      const existentes = await rest(`confeitaria_notas_importadas?select=id&chave_acesso=eq.${previaNfce.chave_acesso}`);
+      if (existentes.length) return toast('Essa nota já foi importada antes. Nada foi duplicado.');
+      const [nota] = await rest('confeitaria_notas_importadas', { method: 'POST', body: {
+        chave_acesso: previaNfce.chave_acesso, url_consulta: previaNfce.url_consulta,
+        valor_total: previaNfce.valor_total || itens.reduce((s, i) => s + i.quantidade * i.valorUnitario, 0),
+        itens, importado_por: usuario()?.id } });
+      notaId = nota.id;
+    }
+    for (const i of itens) {
+      let itemId = i.item_id;
+      if (!itemId) {
+        const unidade = (i.unidade || 'un').toLowerCase();
+        const [novo] = await rest('confeitaria_estoque', { method: 'POST', body: {
+          nome: i.descricao.trim().slice(0, 160), unidade, quantidade: 0 } });
+        itemId = novo.id;
+      }
+      await rest('rpc/confeitaria_registrar_movimentacao', { method: 'POST', body: {
+        p_item_id: itemId, p_tipo: 'entrada', p_quantidade: i.quantidade,
+        p_custo_unitario: i.valorUnitario || null, p_origem: 'nfce', p_nota_id: notaId,
+        p_observacao: 'Importado da NFC-e' } });
+    }
+    toast(`${itens.length} item(ns) entraram no estoque.`);
+    previaNfce = null; $('nfce-previa').classList.add('oculto');
+    carregarEstoque(); carregarNotas(); carregarResumo();
+  } catch (e) { erro(e); }
+});
+async function carregarNotas() {
+  const lista = await rest('confeitaria_notas_importadas?select=*&order=criado_em.desc&limit=20');
+  $('lista-notas').innerHTML = lista.length ? lista.map(n => `<tr>
+    <td><small>${esc(n.chave_acesso)}</small></td><td>${brl(n.valor_total)}</td>
+    <td>${Array.isArray(n.itens) ? n.itens.length : 0}</td><td>${dataBR(n.criado_em)}</td></tr>`).join('')
+    : '<tr><td colspan="4">Nenhuma nota importada ainda.</td></tr>';
+}
+
+// ---------- Preços do simulador ----------
+const TIPOS = { tamanho: 'Tamanho', massa: 'Massa', recheio: 'Recheio', cobertura: 'Cobertura', adicional: 'Adicional' };
+async function carregarPrecos() {
+  const lista = await rest('confeitaria_simulador_opcoes?select=*&order=tipo.asc,ordem.asc');
+  $('lista-precos').innerHTML = lista.map(o => `<tr data-opcao="${o.id}">
+    <td>${TIPOS[o.tipo]}</td>
+    <td><input data-c="nome" value="${esc(o.nome)}"></td>
+    <td><input data-c="preco" type="number" step="0.01" min="0" value="${o.preco}" style="width:100px"></td>
+    <td><input data-c="preco_por_kg" type="number" step="0.01" min="0" value="${o.preco_por_kg}" style="width:100px"></td>
+    <td><input data-c="peso_kg" type="number" step="0.001" min="0" value="${o.peso_kg ?? ''}" style="width:90px"></td>
+    <td><input data-c="fatias" type="number" min="0" value="${o.fatias ?? ''}" style="width:80px"></td>
+    <td><input data-c="ativo" type="checkbox" ${o.ativo ? 'checked' : ''}></td>
+    <td><button class="botao pequeno" data-salvar="${o.id}">Salvar</button></td></tr>`).join('');
+  document.querySelectorAll('[data-salvar]').forEach(b => b.addEventListener('click', async () => {
+    const tr = b.closest('tr'); const dados = {};
+    tr.querySelectorAll('[data-c]').forEach(el => {
+      dados[el.dataset.c] = el.type === 'checkbox' ? el.checked
+        : el.type === 'number' ? (el.value === '' ? null : Number(el.value)) : el.value;
+    });
+    try {
+      await rest(`confeitaria_simulador_opcoes?id=eq.${b.dataset.salvar}`, { method: 'PATCH', body: dados });
+      toast('Preço atualizado. O simulador do site já usa o novo valor.');
+    } catch (e) { erro(e); }
+  }));
+}
+$('form-preco').addEventListener('submit', async e => {
+  e.preventDefault();
+  const f = Object.fromEntries(new FormData(e.target).entries());
+  try {
+    await rest('confeitaria_simulador_opcoes', { method: 'POST', body: {
+      tipo: f.tipo, nome: f.nome.trim(), preco: Number(f.preco) || 0,
+      preco_por_kg: Number(f.preco_por_kg) || 0,
+      peso_kg: f.peso_kg ? Number(f.peso_kg) : null, fatias: f.fatias ? Number(f.fatias) : null } });
+    toast('Opção adicionada ao simulador.'); e.target.reset(); carregarPrecos();
+  } catch (err) { erro(err); }
+});
+
+// ---------- Cardápio ----------
+async function carregarCardapio() {
+  const lista = await rest('confeitaria_produtos?select=*&order=ordem.asc');
+  $('lista-cardapio').innerHTML = lista.map(p => `<tr data-produto="${p.id}">
+    <td><input data-c="nome" value="${esc(p.nome)}"></td>
+    <td>${esc(p.categoria)}</td>
+    <td><input data-c="preco" type="number" step="0.01" min="0" value="${p.preco}" style="width:100px"></td>
+    <td><input data-c="unidade" value="${esc(p.unidade)}" style="width:110px"></td>
+    <td><input data-c="ativo" type="checkbox" ${p.ativo ? 'checked' : ''}></td>
+    <td><button class="botao pequeno" data-salvar-produto="${p.id}">Salvar</button></td></tr>`).join('');
+  document.querySelectorAll('[data-salvar-produto]').forEach(b => b.addEventListener('click', async () => {
+    const tr = b.closest('tr'); const dados = {};
+    tr.querySelectorAll('[data-c]').forEach(el => {
+      dados[el.dataset.c] = el.type === 'checkbox' ? el.checked
+        : el.type === 'number' ? Number(el.value) : el.value;
+    });
+    try {
+      await rest(`confeitaria_produtos?id=eq.${b.dataset.salvarProduto}`, { method: 'PATCH', body: dados });
+      toast('Cardápio atualizado.');
+    } catch (e) { erro(e); }
+  }));
+}
+$('form-produto').addEventListener('submit', async e => {
+  e.preventDefault();
+  const f = Object.fromEntries(new FormData(e.target).entries());
+  try {
+    await rest('confeitaria_produtos', { method: 'POST', body: {
+      nome: f.nome.trim(), categoria: f.categoria, descricao: f.descricao || '',
+      preco: Number(f.preco), unidade: f.unidade || 'unidade' } });
+    toast('Produto adicionado.'); e.target.reset(); carregarCardapio();
+  } catch (err) { erro(err); }
+});
+
+// ---------- Resumo ----------
+async function carregarResumo() {
+  try {
+    const [pedidos, itens] = await Promise.all([
+      rest('confeitaria_encomendas?select=status'),
+      rest('confeitaria_estoque?select=quantidade,estoque_minimo,custo_medio&ativo=eq.true')]);
+    const novas = pedidos.filter(p => p.status === 'nova').length;
+    const abertos = pedidos.filter(p => !['entregue', 'cancelada'].includes(p.status)).length;
+    const baixos = itens.filter(i => Number(i.quantidade) <= Number(i.estoque_minimo)).length;
+    const valorEstoque = itens.reduce((s, i) => s + Number(i.quantidade) * Number(i.custo_medio), 0);
+    $('resumo').innerHTML = `
+      <div class="card"><div class="numero">${novas}</div>pedidos novos</div>
+      <div class="card"><div class="numero">${abertos}</div>pedidos em aberto</div>
+      <div class="card"><div class="numero">${baixos}</div>itens com estoque baixo</div>
+      <div class="card"><div class="numero">${brl(valorEstoque)}</div>valor em estoque</div>`;
+    if (!pedidos.length && !itens.length)
+      $('boas-vindas').innerHTML += ' <span class="erro">Se nada carregar, seu e-mail pode não estar autorizado — fale com o Caio.</span>';
+  } catch (e) { erro(e); }
+}
+async function carregarTudo() {
+  await Promise.allSettled([carregarPedidos(), carregarEstoque(), carregarNotas(), carregarPrecos(), carregarCardapio(), carregarResumo()]);
+}
+mostrarPainel();

@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Painel — Delícias da Eli</title>
+<link rel="stylesheet" href="/css/estilo.css">
+</head><body>
+<header><nav><div class="logo">🎂 Delícias da Eli — Painel</div><div>
+<a href="/">Site</a><a href="#" id="sair" class="oculto">Sair</a>
+</div></nav></header>
+
+<main class="painel">
+<div id="tela-login">
+  <h2>Entrar no painel</h2>
+  <p class="sub">Só a Eli e o Caio têm acesso. Na primeira vez, crie a conta com o seu e-mail autorizado e uma senha que só você sabe.</p>
+  <form id="form-login" class="cartao-form">
+    <label>E-mail<input name="email" type="email" required autocomplete="email" placeholder="seu@email.com"></label>
+    <label>Senha<input name="senha" type="password" required minlength="6" autocomplete="current-password"></label>
+    <button class="botao" type="submit">Entrar</button>
+    <button class="botao secundario" type="button" id="btn-cadastrar">Primeiro acesso: criar minha conta</button>
+    <button class="botao secundario" type="button" id="btn-recuperar">Esqueci minha senha</button>
+    <div id="login-resultado" role="status"></div>
+  </form>
+</div>
+
+<div id="tela-painel" class="oculto">
+  <p id="boas-vindas"></p>
+  <div class="resumo" id="resumo"></div>
+  <div class="abas">
+    <button class="aba ativa" data-aba="pedidos">Pedidos</button>
+    <button class="aba" data-aba="estoque">Estoque</button>
+    <button class="aba" data-aba="nfce">Importar NFC-e</button>
+    <button class="aba" data-aba="precos">Preços do simulador</button>
+    <button class="aba" data-aba="cardapio">Cardápio</button>
+  </div>
+
+  <section id="aba-pedidos">
+    <div class="linha-acoes"><h3>Pedidos recebidos</h3>
+    <select id="filtro-status" style="width:auto">
+      <option value="">Todos os status</option><option value="nova">Nova</option>
+      <option value="confirmada">Confirmada</option><option value="em_producao">Em produção</option>
+      <option value="pronta">Pronta</option><option value="entregue">Entregue</option>
+      <option value="cancelada">Cancelada</option></select>
+    <button class="botao pequeno" id="recarregar-pedidos">Atualizar</button></div>
+    <div class="tabela-wrap"><table><thead><tr>
+      <th>Cliente</th><th>Pedido</th><th>Entrega</th><th>Valor est.</th><th>Status</th><th>Recebido</th>
+    </tr></thead><tbody id="lista-pedidos"></tbody></table></div>
+  </section>
+
+  <section id="aba-estoque" class="oculto">
+    <h3>Estoque de insumos</h3>
+    <form id="form-item" class="cartao-form">
+      <label>Nome do insumo<input name="nome" required maxlength="160" placeholder="Ex.: Leite condensado 395g"></label>
+      <label>Unidade<select name="unidade">
+        <option>un</option><option>kg</option><option>g</option><option>L</option><option>ml</option>
+        <option>pct</option><option>cx</option><option>lata</option><option>dúzia</option></select></label>
+      <label>Quantidade inicial<input name="quantidade" type="number" step="0.001" min="0" value="0"></label>
+      <label>Custo por unidade (R$)<input name="custo" type="number" step="0.0001" min="0" value="0"></label>
+      <label>Estoque mínimo (alerta)<input name="estoque_minimo" type="number" step="0.001" min="0" value="0"></label>
+      <label>Validade (opcional)<input name="validade" type="date"></label>
+      <button class="botao" type="submit">Adicionar item</button>
+    </form>
+    <div class="tabela-wrap"><table><thead><tr>
+      <th>Item</th><th>Saldo</th><th>Custo médio</th><th>Último custo</th><th>Mínimo</th><th>Validade</th><th>Movimentar</th>
+    </tr></thead><tbody id="lista-estoque"></tbody></table></div>
+    <h3>Últimas movimentações</h3>
+    <div class="tabela-wrap"><table><thead><tr>
+      <th>Quando</th><th>Item</th><th>Tipo</th><th>Qtd</th><th>Origem</th><th>Obs.</th>
+    </tr></thead><tbody id="lista-movimentacoes"></tbody></table></div>
+  </section>
+
+  <section id="aba-nfce" class="oculto">
+    <h3>Importar estoque pela NFC-e</h3>
+    <p>Escaneie o QR Code da nota fiscal de compra ou cole a URL/chave. Os itens entram como entrada de estoque, com custo atualizado. A mesma nota não importa duas vezes.</p>
+    <div class="linha-acoes">
+      <button class="botao" id="btn-camera">📷 Escanear QR Code</button>
+      <button class="botao secundario oculto" id="btn-parar-camera">Parar câmera</button>
+    </div>
+    <div id="leitor-qr"></div>
+    <form id="form-nfce" class="cartao-form">
+      <label>URL do QR Code ou chave de acesso (44 dígitos)
+      <textarea name="url" rows="3" placeholder="Cole aqui o link da consulta da NFC-e"></textarea></label>
+      <button class="botao" type="submit">Buscar itens da nota</button>
+      <div id="nfce-resultado" role="status"></div>
+    </form>
+    <div id="nfce-previa" class="oculto">
+      <h3>Prévia dos itens</h3>
+      <p class="sub" id="nfce-info"></p>
+      <div class="tabela-wrap"><table><thead><tr>
+        <th>Importar?</th><th>Descrição na nota</th><th>Qtd</th><th>Un</th><th>Valor unit.</th><th>Total</th><th>Item de estoque</th>
+      </tr></thead><tbody id="nfce-itens"></tbody></table></div>
+      <div class="linha-acoes" style="margin-top:14px">
+        <button class="botao secundario" id="nfce-adicionar-manual">+ Adicionar item manualmente</button>
+        <button class="botao" id="nfce-confirmar">Confirmar importação para o estoque</button>
+      </div>
+    </div>
+    <h3>Notas já importadas</h3>
+    <div class="tabela-wrap"><table><thead><tr>
+      <th>Chave</th><th>Total</th><th>Itens</th><th>Importada em</th>
+    </tr></thead><tbody id="lista-notas"></tbody></table></div>
+  </section>
+
+  <section id="aba-precos" class="oculto">
+    <h3>Preços do simulador</h3>
+    <p>Edite e salve. <strong>Preço</strong> é valor fixo; <strong>preço por kg</strong> multiplica pelo peso do tamanho escolhido.</p>
+    <div class="tabela-wrap"><table><thead><tr>
+      <th>Tipo</th><th>Nome</th><th>Preço fixo</th><th>Preço/kg</th><th>Peso (kg)</th><th>Fatias</th><th>Ativo</th><th></th>
+    </tr></thead><tbody id="lista-precos"></tbody></table></div>
+    <form id="form-preco" class="cartao-form">
+      <label>Tipo<select name="tipo"><option value="tamanho">Tamanho</option><option value="massa">Massa</option>
+      <option value="recheio">Recheio</option><option value="cobertura">Cobertura</option>
+      <option value="adicional">Adicional</option></select></label>
+      <label>Nome<input name="nome" required maxlength="120"></label>
+      <label>Preço fixo (R$)<input name="preco" type="number" step="0.01" min="0" value="0"></label>
+      <label>Preço por kg (R$)<input name="preco_por_kg" type="number" step="0.01" min="0" value="0"></label>
+      <label>Peso kg (só tamanho)<input name="peso_kg" type="number" step="0.001" min="0"></label>
+      <label>Fatias (só tamanho)<input name="fatias" type="number" min="0"></label>
+      <button class="botao" type="submit">Adicionar opção</button>
+    </form>
+  </section>
+
+  <section id="aba-cardapio" class="oculto">
+    <h3>Cardápio do site</h3>
+    <div class="tabela-wrap"><table><thead><tr>
+      <th>Nome</th><th>Categoria</th><th>Preço</th><th>Unidade</th><th>Ativo</th><th></th>
+    </tr></thead><tbody id="lista-cardapio"></tbody></table></div>
+    <form id="form-produto" class="cartao-form">
+      <label>Nome<input name="nome" required maxlength="120"></label>
+      <label>Categoria<select name="categoria"><option value="bolos">Bolos</option>
+      <option value="doces">Doces</option><option value="kits">Kits</option></select></label>
+      <label>Descrição<textarea name="descricao" rows="2" maxlength="500"></textarea></label>
+      <label>Preço (R$)<input name="preco" type="number" step="0.01" min="0" required></label>
+      <label>Unidade<input name="unidade" value="unidade" maxlength="40"></label>
+      <button class="botao" type="submit">Adicionar ao cardápio</button>
+    </form>
+  </section>
+</div>
+</main>
+<script src="/js/config.js"></script>
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script type="module" src="/js/painel.js"></script>
+</body></html>
