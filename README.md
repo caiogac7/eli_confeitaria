@@ -62,7 +62,14 @@ Quem criar conta com e-mail não autorizado não enxerga pedidos nem estoque
    anti-robô no `www4`), então a consulta vinda do servidor da Vercel é
    barrada pelo IP, não pelo código. Nesse caso a tela diz o motivo real e
    oferece abrir a consulta no celular (IP residencial/móvel passa) e
-   importar pelo PDF. Sem evasão de CAPTCHA nem proxy pago; se um dia houver
+   importar pelo PDF. O painel tenta primeiro consultar direto do aparelho
+   (funciona onde o portal permite CORS), depois pelo servidor; se ambos
+   falharem, abre a caixa para colar o conteúdo copiado da consulta aberta
+   no celular ou enviar a página salva (.html/.txt), parseado no aparelho
+   pelo mesmo parser (`public/js/nfce-html.js`). A leitura do QR usa câmera
+   traseira em tela cheia (getUserMedia + jsQR/BarcodeDetector, toque para
+   focar, lanterna quando houver) com alternativa de foto pela câmera
+   nativa (`capture=environment`), decodificada da imagem. Sem evasão de CAPTCHA nem proxy pago; se um dia houver
    um IP residencial autorizado para consultar, o parser já está pronto.
 3. Confira a prévia: descrição, quantidade, unidade, valor unitário e em qual
    item de estoque cada linha entra (existente ou novo).

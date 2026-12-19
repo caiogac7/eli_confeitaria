@@ -63,3 +63,10 @@ th{background:var(--creme)}
 .perfil .nome{font-weight:bold;font-size:1.1rem;color:var(--choco)}
 .perfil .email{color:#7a5c58;font-size:.92rem}
 #negado-perfil img{width:72px;height:72px;border-radius:50%;object-fit:cover;border:2px solid var(--rosa2)}
+
+/* Câmera do QR em tela cheia (iPhone/Safari) */
+#camera-overlay{position:fixed;inset:0;z-index:999;background:#000}
+#camera-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.camera-moldura{position:absolute;left:50%;top:44%;width:min(72vw,340px);aspect-ratio:1;transform:translate(-50%,-50%);border:3px solid rgba(255,255,255,.9);border-radius:18px;box-shadow:0 0 0 9999px rgba(0,0,0,.35);pointer-events:none}
+.camera-dica{position:absolute;left:0;right:0;top:calc(44% + min(36vw,170px) + 14px);text-align:center;color:#fff;text-shadow:0 1px 4px #000;padding:0 16px}
+.camera-acoes{position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 18px);display:flex;gap:10px;justify-content:center;flex-wrap:wrap;padding:0 14px}

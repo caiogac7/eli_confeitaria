@@ -63,3 +63,17 @@ test('valida URL do QR e monta tentativas dos dois portais do RJ', () => {
   assert.equal(validarUrl('https://evil.example.com/nfce?p=1'), null);
   assert.equal(validarUrl('33261242219053000148650030000502401397091490'), null);
 });
+
+test('parseia texto copiado da página da consulta no celular', () => {
+  const colado = `TEM TUDO QUINTANDINHA COMERCIO DE BAZAR LTDA. CNPJ: 42.219.053/0001-48
+    BASTAO COLA QUENTE FINO 30CM UND (Código: 030738) Qtde.:4 UN: UN Vl. Unit.: 1,00 4,00
+    Qtd. total de itens: 1 Valor total R$: 4,00 Descontos R$: 0,00
+    Forma de pagamento: Cartão de Débito Número: 50240 Série: 3
+    Data de emissão: 19/12/2026 13:44:11`;
+  const d = parseHtmlNfce(colado, '33261242219053000148650030000502401397091490');
+  assert.equal(d.itens.length, 1);
+  assert.equal(d.itens[0].descricao, 'BASTAO COLA QUENTE FINO 30CM UND');
+  assert.equal(d.itens[0].quantidade, 4);
+  assert.equal(d.nota.valor_total, 4);
+  assert.equal(d.emitente.cnpj, '42.219.053/0001-48');
+});

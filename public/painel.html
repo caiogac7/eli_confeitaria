@@ -90,9 +90,10 @@
     <p>Escaneie o QR Code da nota fiscal de compra ou cole a URL/chave. Os itens entram como entrada de estoque, com custo atualizado. A mesma nota não importa duas vezes.</p>
     <div class="linha-acoes">
       <button class="botao" id="btn-camera">📷 Escanear QR Code</button>
-      <button class="botao secundario oculto" id="btn-parar-camera">Parar câmera</button>
+      <button class="botao secundario" id="btn-foto-qr">Tirar foto do QR</button>
+      <input type="file" id="foto-qr" accept="image/*" capture="environment" class="oculto">
     </div>
-    <div id="leitor-qr"></div>
+    <p class="sub">Escanear abre a câmera traseira em tela cheia. Se ficar ruim no Safari, use "Tirar foto do QR": abre a câmera nativa do iPhone e o código é lido da foto.</p>
     <form id="form-nfce" class="cartao-form">
       <label>Enviar o PDF da nota (DANFE) — caminho mais confiável
       <input type="file" id="nfce-pdf" accept="application/pdf,.pdf"></label>
@@ -101,6 +102,19 @@
       <textarea name="url" rows="3" placeholder="Cole aqui o link inteiro da consulta da NFC-e (só a chave de 44 dígitos não consulta)"></textarea></label>
       <button class="botao" type="submit">Buscar itens da nota</button>
       <div id="nfce-resultado" role="status"></div>
+      <div id="nfce-colar" class="oculto">
+        <p class="sub"><strong>Importar da consulta aberta no seu celular:</strong>
+        toque em "Abrir consulta da nota" acima, na página da SEFAZ selecione
+        tudo e copie, volte aqui e cole abaixo. Ou envie o arquivo da página
+        salva (.html/.txt). Os itens entram na prévia editável.</p>
+        <label>Texto ou HTML copiado da consulta
+        <textarea id="nfce-texto-colado" rows="4" placeholder="Cole aqui o conteúdo copiado da página da nota"></textarea></label>
+        <div class="linha-acoes">
+          <button class="botao" type="button" id="nfce-importar-colado">Importar do texto colado</button>
+          <label class="botao secundario" style="cursor:pointer">Enviar página salva
+          <input type="file" id="nfce-arquivo-pagina" accept=".html,.htm,.txt,text/html,text/plain" class="oculto"></label>
+        </div>
+      </div>
     </form>
     <div id="nfce-previa" class="oculto">
       <h3>Prévia dos itens</h3>
@@ -187,6 +201,16 @@
 </div>
 </main>
 <script src="/js/config.js"></script>
-<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<div id="camera-overlay" class="oculto" role="dialog" aria-label="Escanear QR Code">
+  <video id="camera-video" playsinline muted autoplay></video>
+  <div class="camera-moldura"></div>
+  <p class="camera-dica">Aponte para o QR Code da nota. Toque na tela para focar.</p>
+  <div class="camera-acoes">
+    <button class="botao secundario" type="button" id="btn-camera-fechar">Fechar</button>
+    <button class="botao secundario oculto" type="button" id="btn-camera-lanterna">Lanterna</button>
+    <button class="botao" type="button" id="btn-camera-foto">Foto pela câmera nativa</button>
+  </div>
+</div>
+<script src="https://unpkg.com/jsqr@1.4.0/dist/jsQR.js"></script>
 <script type="module" src="/js/painel.js"></script>
 </body></html>

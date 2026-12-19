@@ -2,6 +2,7 @@ import { rest, entrar, cadastrar, recuperarSenha, sair, usuario, entrarComGoogle
   processarRetornoOAuth, garantirSessao, temAcesso, perfilDoUsuario,
   brl, esc, dataBR } from '/js/supabase.js';
 import { linhasDoPdf, extrairDanfe } from '/js/nfce-pdf.js';
+import { parseHtmlNfce, detectarBloqueio } from '/js/nfce-html.js';
 
 const $ = id => document.getElementById(id);
 const STATUS = { nova: 'Nova', confirmada: 'Confirmada', em_producao: 'Em produção', pronta: 'Pronta', entregue: 'Entregue', cancelada: 'Cancelada' };
@@ -156,22 +157,128 @@ $('form-item').addEventListener('submit', async e => {
 });
 
 // ---------- NFC-e ----------
-let leitor = null;
-$('btn-camera').addEventListener('click', async () => {
-  if (!window.Html5Qrcode) return toast('Leitor de QR não carregou. Cole a URL abaixo.');
-  try {
-    leitor = new Html5Qrcode('leitor-qr');
-    $('btn-parar-camera').classList.remove('oculto');
-    await leitor.start({ facingMode: 'environment' }, { fps: 10, qrbox: 250 },
-      texto => { pararCamera(); buscarNfce(texto); },
-      () => {});
-  } catch (e) { toast('Não consegui abrir a câmera: ' + e.message + ' Cole a URL abaixo.'); }
-});
-async function pararCamera() {
-  try { await leitor?.stop(); } catch { /* já parada */ }
-  $('btn-parar-camera').classList.add('oculto'); $('leitor-qr').innerHTML = '';
+// Câmera em tela cheia com a traseira (getUserMedia). No Safari do iPhone
+// o vídeo ao vivo nem sempre foca bem, então há sempre a alternativa de
+// foto pela câmera nativa (input capture), decodificada da imagem.
+let streamCamera = null, lendoQr = false, detectorNativo = null;
+
+function decodificarQuadro(canvas) {
+  if (!window.jsQR) return '';
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  return window.jsQR(img.data, img.width, img.height,
+    { inversionAttempts: 'attemptBoth' })?.data || '';
 }
-$('btn-parar-camera').addEventListener('click', pararCamera);
+
+async function abrirCamera() {
+  if (!navigator.mediaDevices?.getUserMedia) {
+    toast('Este navegador não abre a câmera ao vivo. Use "Tirar foto do QR".');
+    return $('foto-qr').click();
+  }
+  try {
+    streamCamera = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: { facingMode: { ideal: 'environment' },
+        width: { ideal: 1920 }, height: { ideal: 1080 } }
+    });
+  } catch (e) {
+    toast('Não consegui abrir a câmera (' + e.message + '). Abrindo a câmera nativa para foto.');
+    return $('foto-qr').click();
+  }
+  const video = $('camera-video');
+  video.srcObject = streamCamera;
+  $('camera-overlay').classList.remove('oculto');
+  try { await video.play(); } catch { /* autoplay com muted+playsinline */ }
+  const track = streamCamera.getVideoTracks()[0];
+  try {
+    await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
+  } catch { /* Safari pode não aceitar; foco automático padrão segue */ }
+  $('btn-camera-lanterna').classList.toggle('oculto',
+    !track.getCapabilities?.().torch);
+  if ('BarcodeDetector' in window) {
+    try { detectorNativo = new window.BarcodeDetector({ formats: ['qr_code'] }); }
+    catch { detectorNativo = null; }
+  }
+  lendoQr = true;
+  const canvas = document.createElement('canvas');
+  let ultimo = 0;
+  const loop = async agora => {
+    if (!lendoQr) return;
+    if (agora - ultimo > 110 && video.readyState >= 2 && video.videoWidth) {
+      ultimo = agora;
+      let texto = '';
+      if (detectorNativo) {
+        try { texto = (await detectorNativo.detect(video))[0]?.rawValue || ''; }
+        catch { detectorNativo = null; }
+      }
+      if (!texto) {
+        const escala = Math.min(1, 1280 / video.videoWidth);
+        canvas.width = Math.round(video.videoWidth * escala);
+        canvas.height = Math.round(video.videoHeight * escala);
+        canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+        texto = decodificarQuadro(canvas);
+      }
+      if (texto) { fecharCamera(); return buscarNfce(texto); }
+    }
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+}
+
+function fecharCamera() {
+  lendoQr = false;
+  streamCamera?.getTracks().forEach(t => t.stop());
+  streamCamera = null;
+  $('camera-video').srcObject = null;
+  $('camera-overlay').classList.add('oculto');
+}
+$('btn-camera').addEventListener('click', abrirCamera);
+$('btn-camera-fechar').addEventListener('click', fecharCamera);
+$('btn-foto-qr').addEventListener('click', () => $('foto-qr').click());
+$('btn-camera-foto').addEventListener('click', () => { fecharCamera(); $('foto-qr').click(); });
+$('btn-camera-lanterna').addEventListener('click', async e => {
+  const track = streamCamera?.getVideoTracks()[0];
+  if (!track) return;
+  const ligada = e.target.dataset.ligada === '1';
+  try {
+    await track.applyConstraints({ advanced: [{ torch: !ligada }] });
+    e.target.dataset.ligada = ligada ? '0' : '1';
+  } catch { toast('Lanterna não disponível neste aparelho.'); }
+});
+$('camera-video').addEventListener('click', async () => {
+  // Toque para focar (quando o aparelho aceita)
+  try {
+    await streamCamera?.getVideoTracks()[0]
+      ?.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
+  } catch { /* sem suporte */ }
+});
+
+// Foto tirada pela câmera nativa: decodifica o QR da imagem em vários
+// tamanhos (foto do iPhone é grande; reduzir ajuda o leitor).
+$('foto-qr').addEventListener('change', async e => {
+  const arquivo = e.target.files?.[0];
+  e.target.value = '';
+  if (!arquivo) return;
+  $('nfce-resultado').textContent = 'Lendo o QR da foto…';
+  try {
+    const bitmap = await createImageBitmap(arquivo);
+    let texto = '';
+    for (const larguraMax of [1920, 1280, 800]) {
+      const escala = Math.min(1, larguraMax / bitmap.width);
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(bitmap.width * escala);
+      canvas.height = Math.round(bitmap.height * escala);
+      canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      texto = decodificarQuadro(canvas);
+      if (texto) break;
+    }
+    if (!texto) throw new Error('Não achei QR Code nessa foto. Tire outra, ' +
+      'mais perto e com o código inteiro dentro do quadro, ou cole a URL abaixo.');
+    buscarNfce(texto);
+  } catch (err) {
+    $('nfce-resultado').innerHTML = `<span class="erro">${esc(err.message)}</span>`;
+  }
+});
 $('form-nfce').addEventListener('submit', e => {
   e.preventDefault();
   buscarNfce(new FormData(e.target).get('url'));
@@ -218,11 +325,30 @@ async function buscarNfce(entrada) {
   // Antes isso caía numa prévia vazia dizendo "Nota lida: 0 itens".
   let dados = null;
   if (ehUrl) {
-    $('nfce-resultado').textContent = 'Buscando a nota no portal da SEFAZ…';
+    // 1) Tenta consultar direto do aparelho: o IP do celular/residencial é
+    // o que a SEFAZ aceita. Só funciona se o portal permitir CORS; se não
+    // permitir, cai para o servidor sem o usuário fazer nada.
+    $('nfce-resultado').textContent = 'Consultando a nota a partir do seu aparelho…';
     try {
-      const r = await fetch('/api/nfce', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: texto }) });
-      dados = await r.json();
-    } catch { dados = { erro: 'Não consegui falar com o servidor de consulta. Tente de novo ou lance os itens manualmente na prévia.' }; }
+      const r = await fetch(texto, { credentials: 'omit',
+        signal: AbortSignal.timeout(9000) });
+      const html = await r.text();
+      if (r.ok && !detectarBloqueio(html)) {
+        const lido = parseHtmlNfce(html, chave);
+        if (lido.itens.length) dados = { ok: true, fonte: 'aparelho',
+          ...lido, chave_acesso: lido.nota.chave_acesso || chave,
+          valor_total: lido.nota.valor_total, url_consulta: texto };
+      }
+    } catch { /* CORS/rede: segue para o servidor */ }
+    // 2) Servidor (api/nfce): funciona nos portais que não bloqueiam IP de
+    // datacenter; no RJ ele detecta o bloqueio e devolve o motivo real.
+    if (!dados) {
+      $('nfce-resultado').textContent = 'Buscando a nota no portal da SEFAZ…';
+      try {
+        const r = await fetch('/api/nfce', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: texto }) });
+        dados = await r.json();
+      } catch { dados = { erro: 'Não consegui falar com o servidor de consulta. Tente de novo ou lance os itens manualmente na prévia.' }; }
+    }
   } else if (chave) {
     dados = { erro: 'Você colou só a chave de acesso. A busca automática precisa da URL completa do QR Code da nota (é ela que traz o código de segurança que a SEFAZ exige). Escaneie o QR Code com a câmera ou cole o link inteiro; se não tiver, lance os itens manualmente na prévia abaixo — a chave fica registrada e a nota não importa duas vezes.' };
   } else {
@@ -246,9 +372,42 @@ async function buscarNfce(entrada) {
       `${previaNfce.itens.length} item(ns), total ${brl(previaNfce.valor_total)}` +
       `${previaNfce.nota?.forma_pagamento ? `, ${esc(previaNfce.nota.forma_pagamento)}` : ''}. Confira a prévia e confirme.`;
   $('nfce-usar-pdf')?.addEventListener('click', () => $('nfce-pdf').click());
+  // Sem beco sem saída: se a consulta automática não trouxe itens, abre a
+  // caixa de importar do conteúdo da consulta aberta no celular.
+  $('nfce-colar').classList.toggle('oculto', !(dados?.erro && ehUrl));
   if (!previaNfce.itens.length) previaNfce.itens.push(itemManual());
   mostrarPrevia();
 }
+// Importa do texto/HTML copiado da consulta aberta no celular ou da
+// página salva. Mantém chave/URL do QR já lido (bloqueio de duplicada).
+function importarConteudoConsulta(conteudo) {
+  const textoColado = String(conteudo || '').trim();
+  if (textoColado.length < 40)
+    return toast('Cole o conteúdo completo da página da nota primeiro.');
+  const chavePrevia = previaNfce?.chave_acesso || '';
+  const lido = parseHtmlNfce(textoColado, chavePrevia);
+  if (!lido.itens.length)
+    return toast('Não achei itens nesse conteúdo. Confira se copiou a página inteira da consulta, com a tabela de itens.');
+  previaNfce = {
+    chave_acesso: lido.nota.chave_acesso || chavePrevia,
+    url_consulta: previaNfce?.url_consulta || null,
+    valor_total: lido.nota.valor_total,
+    emitente: lido.emitente, nota: lido.nota,
+    itens: lido.itens.map(i => ({ ...i, importar: true }))
+  };
+  $('nfce-resultado').textContent =
+    `Nota lida da consulta${lido.emitente?.razao_social ? ` de ${lido.emitente.razao_social}` : ''}: ` +
+    `${previaNfce.itens.length} item(ns), total ${brl(previaNfce.valor_total)}. Confira a prévia e confirme.`;
+  $('nfce-colar').classList.add('oculto');
+  mostrarPrevia();
+}
+$('nfce-importar-colado').addEventListener('click', () =>
+  importarConteudoConsulta($('nfce-texto-colado').value));
+$('nfce-arquivo-pagina').addEventListener('change', async e => {
+  const arquivo = e.target.files?.[0];
+  e.target.value = '';
+  if (arquivo) importarConteudoConsulta(await arquivo.text());
+});
 const itemManual = () => ({ descricao: '', quantidade: 1, unidade: 'UN', valorUnitario: 0, valorTotal: 0, importar: true, manual: true });
 function mostrarPrevia() {
   $('nfce-previa').classList.remove('oculto');
