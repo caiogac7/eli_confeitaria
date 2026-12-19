@@ -54,7 +54,9 @@ export default async function handler(req, res) {
   const chave = (String(urlBruta).match(/(\d{44})/) || [])[1] || '';
   const url = validarUrl(urlBruta);
   if (!url) return res.status(400).json({
-    erro: 'URL não reconhecida como consulta de NFC-e de portal fiscal (.gov.br). Cole a URL completa do QR Code.',
+    erro: chave && !/^https?:\/\//i.test(String(urlBruta).trim())
+      ? 'Só a chave de acesso não consulta a SEFAZ: a busca automática precisa da URL completa do QR Code (com o código de segurança da nota). Escaneie o QR Code ou cole o link inteiro.'
+      : 'URL não reconhecida como consulta de NFC-e de portal fiscal (.gov.br). Cole a URL completa do QR Code.',
     chave_acesso: chave || null
   });
   let atual = url, html = '';

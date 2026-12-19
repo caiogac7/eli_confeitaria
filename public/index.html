@@ -13,11 +13,11 @@
 <a class="botao" href="#simulador">Simular meu bolo</a> <a class="botao claro" href="#cardapio">Ver cardápio</a></div>
 
 <section id="cardapio"><h2>Cardápio</h2>
-<p class="sub">Sabores e preços de exemplo desta versão — em breve os oficiais.</p>
+<p class="sub">Preços da tabela oficial. Encomendas com antecedência e sinal de 50%.</p>
 <div class="grade" id="produtos"><p class="sub">Carregando cardápio…</p></div></section>
 
 <section id="simulador"><h2>Simulador de preços</h2>
-<p class="sub">Monte o bolo e veja o preço estimado na hora. O valor final a Eli confirma na encomenda.</p>
+<p class="sub">Monte a torta e veja o preço estimado na hora. Recheio gourmet tem adicional a partir de R$ 20,00 conforme o tamanho; o valor final a Eli confirma na encomenda.</p>
 <form id="form-simulador" class="cartao-form">
 <label>Tamanho<select id="sim-tamanho"></select></label>
 <label>Massa<select id="sim-massa"></select></label>
@@ -45,7 +45,9 @@
 <div id="encomenda-valor" class="aviso oculto"></div>
 <button class="botao" type="submit">Enviar encomenda</button><div id="resultado" role="status"></div>
 </form></section>
-<footer><strong>Delícias da Eli</strong><br>Teresópolis, RJ • Bolos e doces sob encomenda<br>
+<footer><strong id="loja-nome">Delícias da Eli</strong><br>
+<span id="loja-info">Teresópolis, RJ • Bolos e doces sob encomenda</span><br>
+<span id="loja-contato"></span><br>
 <a href="/painel">Área da Eli (painel)</a></footer>
 
 <script src="/js/config.js"></script>
@@ -69,6 +71,22 @@ function mostrarProdutos(lista) {
     document.getElementById('encomendar').scrollIntoView({ behavior: 'smooth' });
   }));
 }
+// Dados da loja editáveis no painel (Meu perfil > Dados da loja)
+rest('confeitaria_loja?select=*&id=eq.1').then(([loja]) => {
+  if (!loja) return;
+  if (loja.nome_loja) document.getElementById('loja-nome').textContent = loja.nome_loja;
+  const local = [loja.endereco_retirada,
+    [loja.cidade, loja.uf].filter(Boolean).join(', ')].filter(Boolean).join(' • ');
+  if (local) document.getElementById('loja-info').textContent =
+    `${local} • Bolos e doces sob encomenda`;
+  if (loja.whatsapp_encomendas) {
+    const digitos = loja.whatsapp_encomendas.replace(/\D/g, '');
+    const numero = digitos.startsWith('55') ? digitos : '55' + digitos;
+    document.getElementById('loja-contato').innerHTML =
+      `Encomendas pelo WhatsApp: <a href="https://wa.me/${numero}" target="_blank" rel="noopener">${esc(loja.whatsapp_encomendas)}</a>`;
+  }
+}).catch(() => { /* mantém o rodapé padrão */ });
+
 rest('confeitaria_produtos?select=nome,categoria,descricao,preco,unidade&ativo=eq.true&order=ordem.asc')
   .then(mostrarProdutos)
   .catch(() => fetch('/api/produtos').then(r => r.json()).then(mostrarProdutos)
@@ -77,8 +95,14 @@ rest('confeitaria_produtos?select=nome,categoria,descricao,preco,unidade&ativo=e
 // ---------- Simulador ----------
 const opcoesPorTipo = {};
 function preencherSelect(id, lista) {
-  document.getElementById(id).innerHTML = lista.map(o =>
-    `<option value="${o.id}">${esc(o.nome)}</option>`).join('');
+  document.getElementById(id).innerHTML = lista.map(o => {
+    // Tamanho mostra rendimento e preço da tabela: "PP (15 fatias) — R$ 115,00"
+    const preco = Number(o.preco || 0);
+    const rotulo = o.tipo === 'tamanho'
+      ? `${o.nome} — ${brl(preco)}`
+      : preco > 0 ? `${o.nome} (+${brl(preco)})` : o.nome;
+    return `<option value="${o.id}">${esc(rotulo)}</option>`;
+  }).join('');
 }
 function opcaoSelecionada(id, tipo) {
   const v = document.getElementById(id).value;

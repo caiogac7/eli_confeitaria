@@ -47,6 +47,7 @@
     <button class="aba" data-aba="nfce">Importar NFC-e</button>
     <button class="aba" data-aba="precos">Preços do simulador</button>
     <button class="aba" data-aba="cardapio">Cardápio</button>
+    <button class="aba" data-aba="perfil">Meu perfil</button>
   </div>
 
   <section id="aba-pedidos">
@@ -93,8 +94,11 @@
     </div>
     <div id="leitor-qr"></div>
     <form id="form-nfce" class="cartao-form">
-      <label>URL do QR Code ou chave de acesso (44 dígitos)
-      <textarea name="url" rows="3" placeholder="Cole aqui o link da consulta da NFC-e"></textarea></label>
+      <label>Enviar o PDF da nota (DANFE) — caminho mais confiável
+      <input type="file" id="nfce-pdf" accept="application/pdf,.pdf"></label>
+      <p class="sub">A SEFAZ-RJ bloqueia a consulta automática vinda de servidor. Com o PDF, os itens são lidos direto no seu aparelho.</p>
+      <label>Ou cole a URL completa do QR Code
+      <textarea name="url" rows="3" placeholder="Cole aqui o link inteiro da consulta da NFC-e (só a chave de 44 dígitos não consulta)"></textarea></label>
       <button class="botao" type="submit">Buscar itens da nota</button>
       <div id="nfce-resultado" role="status"></div>
     </form>
@@ -147,6 +151,37 @@
       <label>Preço (R$)<input name="preco" type="number" step="0.01" min="0" required></label>
       <label>Unidade<input name="unidade" value="unidade" maxlength="40"></label>
       <button class="botao" type="submit">Adicionar ao cardápio</button>
+    </form>
+  </section>
+
+  <section id="aba-perfil" class="oculto">
+    <h3>Meu perfil</h3>
+    <p>Seus dados pessoais. Só você vê e edita o seu perfil; o e-mail é o do login e não muda aqui.</p>
+    <form id="form-perfil" class="cartao-form">
+      <label>E-mail (login)<input name="email" type="email" readonly></label>
+      <label>Nome de exibição<input name="nome_exibicao" maxlength="120" autocomplete="name" placeholder="Ex.: Eli Oliveira"></label>
+      <label>Telefone / WhatsApp<input name="telefone" maxlength="30" inputmode="tel" autocomplete="tel" placeholder="Ex.: (21) 99999-9999"></label>
+      <label>CEP<input name="cep" maxlength="12" inputmode="numeric" autocomplete="postal-code" placeholder="Ex.: 25960-000"></label>
+      <label>Rua / Avenida<input name="rua" maxlength="200" autocomplete="address-line1" placeholder="Ex.: Av. Delfim Moreira"></label>
+      <label>Número<input name="numero" maxlength="30" placeholder="Ex.: 1200"></label>
+      <label>Complemento<input name="complemento" maxlength="120" autocomplete="address-line2" placeholder="Ex.: casa, apto 101, fundos"></label>
+      <label>Bairro<input name="bairro" maxlength="120" placeholder="Ex.: Várzea"></label>
+      <label>Cidade<input name="cidade" maxlength="120" autocomplete="address-level2" placeholder="Ex.: Teresópolis"></label>
+      <label>UF<input name="uf" maxlength="2" style="text-transform:uppercase" placeholder="RJ"></label>
+      <button class="botao" type="submit">Salvar meus dados</button>
+      <div id="perfil-resultado" role="status"></div>
+    </form>
+
+    <h3>Dados da loja (aparecem no site)</h3>
+    <p>WhatsApp de encomendas e endereço de retirada mostrados para os clientes no site público. Vale para a loja toda, não só para você.</p>
+    <form id="form-loja" class="cartao-form">
+      <label>Nome da loja<input name="nome_loja" maxlength="120" required placeholder="Delícias da Eli"></label>
+      <label>WhatsApp de encomendas<input name="whatsapp_encomendas" maxlength="30" inputmode="tel" placeholder="Ex.: (21) 99999-9999"></label>
+      <label>Endereço de retirada<input name="endereco_retirada" maxlength="300" placeholder="Ex.: Rua ..., nº ..., bairro — combinar pelo WhatsApp"></label>
+      <label>Cidade<input name="cidade" maxlength="120" placeholder="Teresópolis"></label>
+      <label>UF<input name="uf" maxlength="2" style="text-transform:uppercase" placeholder="RJ"></label>
+      <button class="botao" type="submit">Salvar dados da loja</button>
+      <div id="loja-resultado" role="status"></div>
     </form>
   </section>
 </div>

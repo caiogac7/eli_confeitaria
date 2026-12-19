@@ -1,6 +1,7 @@
 import { rest, entrar, cadastrar, recuperarSenha, sair, usuario, entrarComGoogle,
   processarRetornoOAuth, garantirSessao, temAcesso, perfilDoUsuario,
   brl, esc, dataBR } from '/js/supabase.js';
+import { linhasDoPdf, extrairDanfe } from '/js/nfce-pdf.js';
 
 const $ = id => document.getElementById(id);
 const STATUS = { nova: 'Nova', confirmada: 'Confirmada', em_producao: 'Em produção', pronta: 'Pronta', entregue: 'Entregue', cancelada: 'Cancelada' };
@@ -68,7 +69,7 @@ $('sair').addEventListener('click', async e => { e.preventDefault(); await sair(
 // ---------- Abas ----------
 document.querySelectorAll('.aba').forEach(b => b.addEventListener('click', () => {
   document.querySelectorAll('.aba').forEach(x => x.classList.toggle('ativa', x === b));
-  for (const nome of ['pedidos', 'estoque', 'nfce', 'precos', 'cardapio'])
+  for (const nome of ['pedidos', 'estoque', 'nfce', 'precos', 'cardapio', 'perfil'])
     $('aba-' + nome).classList.toggle('oculto', nome !== b.dataset.aba);
 }));
 
@@ -175,21 +176,61 @@ $('form-nfce').addEventListener('submit', e => {
   e.preventDefault();
   buscarNfce(new FormData(e.target).get('url'));
 });
+// PDF do DANFE: lê os itens no próprio navegador (pdf.js), sem depender da
+// consulta da SEFAZ, que bloqueia servidor. A chave vem do PDF, então a
+// proteção contra importar a mesma nota duas vezes continua valendo.
+$('nfce-pdf').addEventListener('change', async e => {
+  const arquivo = e.target.files?.[0];
+  if (!arquivo) return;
+  $('nfce-resultado').textContent = 'Lendo o PDF da nota…';
+  try {
+    const pdfjs = await import('https://unpkg.com/pdfjs-dist@4.2.67/build/pdf.mjs');
+    pdfjs.GlobalWorkerOptions.workerSrc =
+      'https://unpkg.com/pdfjs-dist@4.2.67/build/pdf.worker.mjs';
+    const doc = await pdfjs.getDocument({ data: await arquivo.arrayBuffer() }).promise;
+    const linhas = [];
+    for (let p = 1; p <= doc.numPages; p++) {
+      const pagina = await doc.getPage(p);
+      linhas.push(...linhasDoPdf((await pagina.getTextContent()).items));
+    }
+    const dados = extrairDanfe(linhas);
+    if (!dados.itens.length) throw new Error(
+      'Não achei itens nesse PDF. Confira se é o DANFE da NFC-e (com a tabela de itens) ou lance manualmente na prévia.');
+    previaNfce = {
+      chave_acesso: dados.chave_acesso, url_consulta: null,
+      valor_total: dados.valor_total,
+      itens: dados.itens.map(i => ({ ...i, importar: true }))
+    };
+    $('nfce-resultado').textContent =
+      `Nota lida do PDF: ${previaNfce.itens.length} item(ns), total ${brl(previaNfce.valor_total)}. Confira a prévia e confirme.`;
+    mostrarPrevia();
+  } catch (err) {
+    $('nfce-resultado').innerHTML = `<span class="erro">${esc(err.message)}</span>`;
+  } finally { e.target.value = ''; }
+});
 async function buscarNfce(entrada) {
   const texto = String(entrada || '').trim();
   if (!texto) return toast('Cole a URL do QR Code ou a chave de 44 dígitos.');
   const chave = (texto.replace(/\D/g, '').match(/\d{44}/) || [])[0] || '';
-  $('nfce-resultado').textContent = 'Buscando a nota no portal da SEFAZ…';
+  const ehUrl = /^https?:\/\//i.test(texto);
+  // Só a chave de 44 dígitos NÃO consulta a SEFAZ: a consulta automática
+  // precisa da URL completa do QR Code (traz o código de segurança da nota).
+  // Antes isso caía numa prévia vazia dizendo "Nota lida: 0 itens".
   let dados = null;
-  if (/^https?:\/\//i.test(texto)) {
+  if (ehUrl) {
+    $('nfce-resultado').textContent = 'Buscando a nota no portal da SEFAZ…';
     try {
       const r = await fetch('/api/nfce', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: texto }) });
       dados = await r.json();
-    } catch { dados = null; }
+    } catch { dados = { erro: 'Não consegui falar com o servidor de consulta. Tente de novo ou lance os itens manualmente na prévia.' }; }
+  } else if (chave) {
+    dados = { erro: 'Você colou só a chave de acesso. A busca automática precisa da URL completa do QR Code da nota (é ela que traz o código de segurança que a SEFAZ exige). Escaneie o QR Code com a câmera ou cole o link inteiro; se não tiver, lance os itens manualmente na prévia abaixo — a chave fica registrada e a nota não importa duas vezes.' };
+  } else {
+    dados = { erro: 'Não reconheci uma URL de consulta nem uma chave de 44 dígitos no texto colado. Cole a URL completa do QR Code ou escaneie o código.' };
   }
   previaNfce = {
     chave_acesso: dados?.chave_acesso || chave,
-    url_consulta: dados?.url_consulta || (/^https?:\/\//i.test(texto) ? texto : null),
+    url_consulta: dados?.url_consulta || (ehUrl ? texto : null),
     valor_total: dados?.valor_total || null,
     itens: (dados?.itens || []).map(i => ({ ...i, importar: true }))
   };
@@ -341,6 +382,67 @@ $('form-produto').addEventListener('submit', async e => {
   } catch (err) { erro(err); }
 });
 
+// ---------- Meu perfil / dados da loja ----------
+const CAMPOS_PERFIL = ['nome_exibicao', 'telefone', 'cep', 'rua', 'numero', 'complemento', 'bairro', 'cidade', 'uf'];
+const CAMPOS_LOJA = ['nome_loja', 'whatsapp_encomendas', 'endereco_retirada', 'cidade', 'uf'];
+function preencherFormulario(formId, dados, campos) {
+  const form = $(formId);
+  for (const campo of campos) {
+    const el = form.elements[campo];
+    if (el) el.value = dados?.[campo] || '';
+  }
+}
+function lerFormulario(formId, campos) {
+  const f = Object.fromEntries(new FormData($(formId)).entries());
+  const dados = {};
+  for (const campo of campos) {
+    let v = String(f[campo] || '').trim();
+    if (campo === 'uf') v = v.toUpperCase().slice(0, 2);
+    dados[campo] = v || null;
+  }
+  return dados;
+}
+async function carregarPerfil() {
+  const u = usuario();
+  const email = (u?.email || '').toLowerCase();
+  $('form-perfil').elements.email.value = email;
+  const [perfil] = await rest(`confeitaria_perfis?select=*&email=eq.${encodeURIComponent(email)}`);
+  // Sem perfil salvo ainda: nome vem do Google como ponto de partida.
+  preencherFormulario('form-perfil',
+    perfil || { nome_exibicao: perfilDoUsuario(u).nome }, CAMPOS_PERFIL);
+  const [loja] = await rest('confeitaria_loja?select=*&id=eq.1');
+  preencherFormulario('form-loja', loja || { nome_loja: 'Delícias da Eli' }, CAMPOS_LOJA);
+}
+$('form-perfil').addEventListener('submit', async e => {
+  e.preventDefault();
+  const email = (usuario()?.email || '').toLowerCase();
+  if (!email) return toast('Faça login de novo para salvar o perfil.');
+  const dados = { email, ...lerFormulario('form-perfil', CAMPOS_PERFIL),
+    atualizado_em: new Date().toISOString() };
+  try {
+    await rest('confeitaria_perfis?on_conflict=email',
+      { method: 'POST', body: dados, prefer: 'resolution=merge-duplicates,return=representation' });
+    $('perfil-resultado').textContent = 'Dados salvos.';
+    toast('Seus dados foram salvos.');
+  } catch (err) {
+    $('perfil-resultado').innerHTML = `<span class="erro">${esc(err.message)}</span>`;
+  }
+});
+$('form-loja').addEventListener('submit', async e => {
+  e.preventDefault();
+  const dados = { id: 1, ...lerFormulario('form-loja', CAMPOS_LOJA),
+    atualizado_em: new Date().toISOString() };
+  if (!dados.nome_loja) return toast('Informe o nome da loja.');
+  try {
+    await rest('confeitaria_loja?on_conflict=id',
+      { method: 'POST', body: dados, prefer: 'resolution=merge-duplicates,return=representation' });
+    $('loja-resultado').textContent = 'Dados da loja salvos. O site já mostra os novos valores.';
+    toast('Dados da loja salvos.');
+  } catch (err) {
+    $('loja-resultado').innerHTML = `<span class="erro">${esc(err.message)}</span>`;
+  }
+});
+
 // ---------- Resumo ----------
 async function carregarResumo() {
   try {
@@ -361,7 +463,7 @@ async function carregarResumo() {
   } catch (e) { erro(e); }
 }
 async function carregarTudo() {
-  await Promise.allSettled([carregarPedidos(), carregarEstoque(), carregarNotas(), carregarPrecos(), carregarCardapio(), carregarResumo()]);
+  await Promise.allSettled([carregarPedidos(), carregarEstoque(), carregarNotas(), carregarPrecos(), carregarCardapio(), carregarPerfil(), carregarResumo()]);
 }
 // Volta do login com Google: grava a sessão (nome/foto automáticos) e entra.
 processarRetornoOAuth()

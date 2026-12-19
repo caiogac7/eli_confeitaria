@@ -17,9 +17,12 @@ importação de NFC-e por QR Code, mobile-first, pt-BR, America/Sao_Paulo).
   (nova → confirmada → em produção → pronta → entregue/cancelada),
   **estoque** de insumos com entrada/saída/ajuste, custo médio e último custo,
   estoque mínimo com alerta, validade e histórico de movimentações,
-  **importação de NFC-e** por câmera (QR Code), URL ou chave, com prévia
-  editável, vínculo com item existente ou novo e bloqueio de nota duplicada,
-  **preços do simulador** editáveis e **cardápio** editável.
+  **importação de NFC-e** por PDF do DANFE (lido no navegador), câmera
+  (QR Code) ou URL completa do QR, com prévia editável, vínculo com item
+  existente ou novo e bloqueio de nota duplicada, **preços do simulador**
+  editáveis, **cardápio** editável e **Meu perfil** (nome, telefone/WhatsApp
+  e endereço completos de cada usuário autorizado, mais WhatsApp de
+  encomendas e endereço de retirada da loja, mostrados no site).
 
 ## Primeiro acesso (Eli e Caio)
 
@@ -45,11 +48,14 @@ Quem criar conta com e-mail não autorizado não enxerga pedidos nem estoque
 
 ## Importar estoque pela NFC-e
 
-1. Painel → aba **Importar NFC-e** → **Escanear QR Code** (câmera do celular)
-   ou cole a URL do QR / a chave de 44 dígitos.
-2. O sistema busca os itens na consulta pública da SEFAZ (só portais fiscais
-   `.gov.br`). Se a SEFAZ pedir captcha ou mudar o layout, a prévia abre para
-   lançar os itens manualmente, com link para a consulta da nota.
+1. Painel → aba **Importar NFC-e** → **envie o PDF do DANFE** (caminho
+   confiável: itens lidos no próprio aparelho), escaneie o QR Code ou cole a
+   URL completa do QR. Só a chave de 44 dígitos não consulta a SEFAZ — falta
+   o código de segurança que vai na URL do QR; nesse caso a tela avisa e a
+   prévia manual fica disponível, com a chave registrada.
+2. Pela URL, o sistema busca os itens na consulta pública da SEFAZ (só
+   portais fiscais `.gov.br`). A SEFAZ-RJ bloqueia IPs de datacenter, então a
+   consulta vinda do servidor pode falhar/demorar; o PDF resolve.
 3. Confira a prévia: descrição, quantidade, unidade, valor unitário e em qual
    item de estoque cada linha entra (existente ou novo).
 4. **Confirmar importação**: gera entrada no estoque, atualiza custo médio e
@@ -58,11 +64,16 @@ Quem criar conta com e-mail não autorizado não enxerga pedidos nem estoque
 ## Trocar conteúdo
 
 - **Preços do simulador e cardápio**: direto no painel (abas próprias).
-- **Nome/WhatsApp/fotos**: nome atual "Delícias da Eli" (do projeto antigo);
-  WhatsApp oficial ainda não cadastrado — quando tiver, colocar no rodapé e na
-  confirmação em `public/index.html`. Fotos: campo `imagem_url` em
-  `confeitaria_produtos`.
-- **Sabores/preços oficiais**: os atuais são de exemplo; editar no painel.
+- **Nome/WhatsApp/endereço**: editáveis no painel, aba **Meu perfil** >
+  Dados da loja; o site mostra no rodapé com link de WhatsApp. Valores atuais
+  vieram da tabela oficial (WhatsApp e Estrada Rio Bahia, km 66, Providência).
+  Fotos: campo `imagem_url` em `confeitaria_produtos` (ainda sem fotos).
+- **Preços oficiais** (tabela de 26/02/2026, aplicada em 19/12/2026):
+  tortas PP 15 fatias R$ 115, P 30 fatias R$ 175, M 40 fatias R$ 230,
+  G 55 fatias R$ 260 (massa branca + recheio tradicional); massa de
+  chocolate +R$ 7; recheio gourmet a partir de +R$ 20; gotas de chocolate
+  +R$ 5/camada; docinhos tradicionais R$ 140/cento e gourmet R$ 210/cento.
+  Coberturas do simulador não estão na tabela e seguem como exemplo.
 
 ## Técnica
 
@@ -71,7 +82,8 @@ Quem criar conta com e-mail não autorizado não enxerga pedidos nem estoque
 - Banco Supabase (projeto compartilhado com o Controle de Finanças; tabelas
   prefixadas `confeitaria_`, sem tocar nas tabelas de finanças).
   Migrations em `supabase/`: `schema.sql`, `002_sistema.sql`,
-  `003_acesso.sql`, `004_simulador.sql`.
+  `003_acesso.sql`, `004_simulador.sql`, `005_perfil_loja.sql`,
+  `006_precos_oficiais.sql`.
 - A chave em `public/js/config.js` é a **publishable/anon** do Supabase:
   pública por desenho, protegida por RLS. Nunca colocar `service_role`/secret
   no código. Se um dia cadastrarem `SUPABASE_URL`/`SUPABASE_ANON_KEY` na
