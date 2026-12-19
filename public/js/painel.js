@@ -78,17 +78,21 @@ document.querySelectorAll('.aba').forEach(b => b.addEventListener('click', () =>
 // ---------- Pedidos ----------
 async function carregarPedidos() {
   const filtro = $('filtro-status').value;
-  const q = 'confeitaria_encomendas?select=*&order=criado_em.desc' + (filtro ? `&status=eq.${filtro}` : '');
+  const busca = $('busca-pedido').value.replace(/\D/g, '');
+  let q = 'confeitaria_encomendas?select=*&order=criado_em.desc';
+  if (filtro) q += `&status=eq.${filtro}`;
+  if (busca) q += `&numero_pedido=eq.${busca}`;
   const lista = await rest(q);
   $('lista-pedidos').innerHTML = lista.length ? lista.map(p => `<tr>
+    <td data-label="Nº do pedido"><span class="numero-pedido">#${esc(p.numero_pedido ?? '—')}</span></td>
     <td data-label="Cliente"><strong>${esc(p.nome_cliente)}</strong><br>${esc(p.whatsapp)}</td>
-    <td data-label="Pedido">${esc(p.produto)} × ${p.quantidade}${p.observacoes ? `<br><small>${esc(p.observacoes)}</small>` : ''}</td>
-    <td data-label="Entrega">${p.data_entrega ? esc(p.data_entrega.split('-').reverse().join('/')) : '—'}</td>
-    <td data-label="Valor estimado">${p.valor_estimado ? `${brl(p.valor_estimado)}<br><small>sinal 50%: ${brl(p.valor_estimado / 2)}</small>` : '—'}</td>
+    <td data-label="Pedido">${esc(p.produto)} × ${p.quantidade}${p.detalhes?.itens?.length ? `<br><small>${p.detalhes.itens.map(esc).join('<br>')}</small>` : ''}${p.observacoes ? `<br><small>${esc(p.observacoes)}</small>` : ''}</td>
+    <td data-label="Entrega">${p.data_entrega ? esc(p.data_entrega.split('-').reverse().join('/')) : '—'}${p.horario_desejado ? `<br><small>${esc(p.horario_desejado)}</small>` : ''}<br><small>${p.recebimento === 'entrega' ? 'Entrega' + (p.endereco_entrega ? ' — ' + esc(p.endereco_entrega) : '') : 'Retirada no ateliê'}</small></td>
+    <td data-label="Valor estimado">${p.valor_estimado ? `${brl(p.valor_estimado)}<br><small>sinal 50%: ${brl(p.valor_sinal ?? p.valor_estimado / 2)}</small>` : '—'}</td>
     <td data-label="Status"><select data-pedido="${p.id}">${Object.entries(STATUS).map(([v, r]) =>
       `<option value="${v}" ${v === p.status ? 'selected' : ''}>${r}</option>`).join('')}</select></td>
     <td data-label="Recebido">${dataBR(p.criado_em)}</td></tr>`).join('')
-    : '<tr><td colspan="6">Nenhum pedido ainda.</td></tr>';
+    : '<tr><td colspan="7">Nenhum pedido encontrado.</td></tr>';
   document.querySelectorAll('[data-pedido]').forEach(sel => sel.addEventListener('change', async () => {
     try {
       await rest(`confeitaria_encomendas?id=eq.${sel.dataset.pedido}`,
@@ -99,6 +103,7 @@ async function carregarPedidos() {
   return lista;
 }
 $('filtro-status').addEventListener('change', () => carregarPedidos().catch(erro));
+$('busca-pedido').addEventListener('input', () => carregarPedidos().catch(erro));
 $('recarregar-pedidos').addEventListener('click', () => carregarTudo().catch(erro));
 
 // ---------- Estoque ----------

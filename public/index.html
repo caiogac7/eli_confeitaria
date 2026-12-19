@@ -65,11 +65,21 @@
 <label>Seu WhatsApp<input name="whatsapp" required maxlength="30" inputmode="tel" placeholder="Ex.: (21) 99999-9999"></label>
 <label>Produto<select name="produto" id="produto" required><option value="">Escolha…</option></select></label>
 <label>Quantidade<input name="quantidade" type="number" min="1" max="100" value="1"></label>
-<label>Data desejada<input name="data_entrega" type="date"></label>
+<label>Data desejada<input name="data_entrega" type="date" required></label>
+<label>Turno desejado<select name="turno" required>
+<option value="">Escolha…</option><option value="manhã">Manhã</option>
+<option value="tarde">Tarde</option><option value="noite">Noite</option></select></label>
+<label>Horário (opcional)<input name="horario" type="time"></label>
+<label>Recebimento<select name="recebimento" id="recebimento" required>
+<option value="retirada">Retirada no ateliê (Providência, km 66)</option>
+<option value="entrega">Entrega</option></select></label>
+<label id="campo-endereco" class="oculto">Endereço de entrega<input name="endereco_entrega" maxlength="300" placeholder="Rua, número e bairro"></label>
 <label>Observações<textarea name="observacoes" rows="3" maxlength="1000" placeholder="Sabor, tema, mensagem no bolo…"></textarea></label>
 <div id="encomenda-valor" class="aviso oculto"></div>
-<button class="botao" type="submit">Enviar encomenda</button><div id="resultado" role="status"></div>
-</form></section>
+<button class="botao" type="submit" id="btn-enviar-pedido">Enviar encomenda</button><div id="resultado" role="status"></div>
+</form>
+<div id="confirmacao-pedido" class="cartao-form confirmacao oculto" role="status"></div>
+</section>
 <div class="cta-fixa"><a class="botao claro" href="#cardapio">Cardápio</a><a class="botao" href="#encomendar">Encomendar</a></div>
 <footer><strong id="loja-nome">Delícias da Eli</strong><br>
 <span id="loja-info">Teresópolis, RJ • Bolos e doces sob encomenda</span><br>
@@ -79,15 +89,18 @@
 <script src="/js/config.js"></script>
 <script type="module">
 import { rest, brl, esc } from '/js/supabase.js';
+import { higienizarWhatsappLoja, montarMensagemPedido, montarUrlWhatsapp, linhaSimulacao } from '/js/pedido.js';
 const emojis = { bolos: '🎂', doces: '🍬', kits: '🎁', Bolos: '🍰', Doces: '🍬', Salgados: '🥟', Pudins: '🍮', Sazonais: '🎁' };
 let simulacao = null;
-let whatsappLoja = '5521991247600';
+let whatsappLoja = higienizarWhatsappLoja('');
+let produtosPorNome = {};
 const fatiasDoProduto = p => {
   const m = `${p.unidade || ''} ${p.descricao || ''} ${p.nome || ''}`.match(/(\d+)\s*fatias/i);
   return m ? Number(m[1]) : 0;
 };
 
 function mostrarProdutos(lista) {
+  produtosPorNome = Object.fromEntries(lista.map(p => [p.nome, p]));
   document.getElementById('produtos').innerHTML = lista.map(p => `
     <article class="card"><div class="emoji">${emojis[p.categoria] || '🧁'}</div>
     <h3>${esc(p.nome)}</h3><p>${esc(p.descricao || '')}</p>
@@ -111,8 +124,7 @@ rest('confeitaria_loja?select=*&id=eq.1').then(([loja]) => {
   if (local) document.getElementById('loja-info').textContent =
     `${local} • Bolos e doces sob encomenda`;
   if (loja.whatsapp_encomendas) {
-    const digitos = loja.whatsapp_encomendas.replace(/\D/g, '');
-    const numero = digitos.startsWith('55') ? digitos : '55' + digitos;
+    const numero = higienizarWhatsappLoja(loja.whatsapp_encomendas);
     whatsappLoja = numero;
     document.getElementById('loja-contato').innerHTML =
       `Encomendas pelo WhatsApp: <a href="https://wa.me/${numero}" target="_blank" rel="noopener">${esc(loja.whatsapp_encomendas)}</a>`;
@@ -162,12 +174,21 @@ function calcular() {
     total += v; linhas.push([o.nome, v]);
   }
   const fatias = tam.fatias || Math.round(peso * 10);
+  const precoOpcao = (id, tipo) => {
+    const o = opcaoSelecionada(id, tipo);
+    return o ? +(Number(o.preco || 0) + Number(o.preco_por_kg || 0) * peso).toFixed(2) : 0;
+  };
   simulacao = {
     tamanho: tam.nome, peso_kg: peso, fatias,
     massa: opcaoSelecionada('sim-massa','massa')?.nome,
+    massa_preco: precoOpcao('sim-massa','massa'),
     recheio: opcaoSelecionada('sim-recheio','recheio')?.nome,
+    recheio_preco: precoOpcao('sim-recheio','recheio'),
     cobertura: opcaoSelecionada('sim-cobertura','cobertura')?.nome,
-    adicionais: adicionais.map(o => o.nome), valor_estimado: +total.toFixed(2)
+    cobertura_preco: precoOpcao('sim-cobertura','cobertura'),
+    adicionais: adicionais.map(o => ({ nome: o.nome,
+      preco: +(Number(o.preco || 0) + Number(o.preco_por_kg || 0) * peso).toFixed(2) })),
+    valor_estimado: +total.toFixed(2)
   };
   document.getElementById('sim-resultado').innerHTML =
     linhas.map(([n, v]) => `<div class="linha"><span>${esc(n)}</span><strong>${v ? brl(v) : 'incluso'}</strong></div>`).join('') +
@@ -193,7 +214,7 @@ document.getElementById('sim-encomendar').addEventListener('click', () => {
   document.getElementById('produto').value = 'Bolo personalizado (simulador)';
   const obs = document.querySelector('[name=observacoes]');
   obs.value = `Simulação: ${simulacao.tamanho}, massa ${simulacao.massa}, recheio ${simulacao.recheio}, cobertura ${simulacao.cobertura}` +
-    (simulacao.adicionais.length ? `, adicionais: ${simulacao.adicionais.join(', ')}` : '') +
+    (simulacao.adicionais.length ? `, adicionais: ${simulacao.adicionais.map(a => a.nome).join(', ')}` : '') +
     `. Valor estimado ${brl(simulacao.valor_estimado)}.`;
   const aviso = document.getElementById('encomenda-valor');
   aviso.textContent = `Valor estimado da simulação: ${brl(simulacao.valor_estimado)} (a Eli confirma o valor final).`;
@@ -201,22 +222,119 @@ document.getElementById('sim-encomendar').addEventListener('click', () => {
   document.getElementById('encomendar').scrollIntoView({ behavior: 'smooth' });
 });
 
+// Endereço só aparece (e só é exigido) quando é entrega.
+const selRecebimento = document.getElementById('recebimento');
+function atualizarRecebimento() {
+  const entrega = selRecebimento.value === 'entrega';
+  document.getElementById('campo-endereco').classList.toggle('oculto', !entrega);
+  document.querySelector('[name=endereco_entrega]').required = entrega;
+}
+selRecebimento.addEventListener('change', atualizarRecebimento);
+atualizarRecebimento();
+
+// Valor estimado acompanha produto do cardápio × quantidade.
+function atualizarValorEncomenda() {
+  const dados = Object.fromEntries(new FormData(document.getElementById('form')).entries());
+  const aviso = document.getElementById('encomenda-valor');
+  if (simulacao && dados.produto?.includes('simulador')) return; // aviso da simulação
+  const prod = produtosPorNome[dados.produto];
+  if (!prod) { aviso.classList.add('oculto'); return; }
+  const total = Number(prod.preco) * Math.max(1, Number(dados.quantidade) || 1);
+  aviso.textContent = `Valor estimado: ${brl(total)} · sinal de 50%: ${brl(total / 2)} (a Eli confirma o valor final).`;
+  aviso.classList.remove('oculto');
+}
+document.getElementById('produto').addEventListener('change', atualizarValorEncomenda);
+document.querySelector('[name=quantidade]').addEventListener('change', atualizarValorEncomenda);
+
 document.getElementById('form').addEventListener('submit', async e => {
   e.preventDefault();
-  const out = document.getElementById('resultado'); out.textContent = 'Enviando…';
-  const dados = Object.fromEntries(new FormData(e.target).entries());
-  if (!dados.data_entrega) delete dados.data_entrega;
-  if (simulacao && dados.produto.includes('simulador')) {
-    dados.valor_estimado = simulacao.valor_estimado; dados.detalhes = simulacao;
-  }
+  const form = e.target;
+  const btn = document.getElementById('btn-enviar-pedido');
+  const out = document.getElementById('resultado');
+  if (btn.disabled) return; // trava contra toque duplo em conexão móvel
+  const dados = Object.fromEntries(new FormData(form).entries());
+  const qtd = Math.min(100, Math.max(1, Number(dados.quantidade) || 1));
+  const doSimulador = Boolean(simulacao && dados.produto.includes('simulador'));
+  const prod = produtosPorNome[dados.produto];
+  const total = doSimulador
+    ? +(simulacao.valor_estimado * qtd).toFixed(2)
+    : prod ? +(Number(prod.preco) * qtd).toFixed(2) : null;
+  const itens = doSimulador
+    ? [linhaSimulacao(simulacao, qtd)]
+    : [`${qtd > 1 ? qtd + '× ' : ''}${dados.produto}` +
+       (prod?.unidade ? ` (${prod.unidade})` : '') +
+       (total != null ? ` — ${brl(total)}` : '')];
+  const horario = [dados.turno, dados.horario ? `às ${dados.horario}` : '']
+    .filter(Boolean).join(', ');
+
+  btn.disabled = true;
+  btn.textContent = 'Salvando seu pedido...';
+  out.textContent = '';
+  document.getElementById('confirmacao-pedido').classList.add('oculto');
   try {
-    await rest('confeitaria_encomendas', { method: 'POST', body: { ...dados, status: 'nova' }, prefer: 'return=minimal' });
-    out.innerHTML = `🎉 <strong>Encomenda registrada, ${esc(dados.nome_cliente.split(' ')[0])}!</strong><br>` +
-      `A Eli confirma pelo WhatsApp a disponibilidade, o valor final e o sinal de 50% pra reservar a data.` +
-      (dados.valor_estimado ? `<br>Valor estimado: <strong>${brl(dados.valor_estimado)}</strong> · sinal: <strong>${brl(dados.valor_estimado / 2)}</strong>` : '') +
-      `<br><a class="botao pequeno" target="_blank" rel="noopener" href="https://wa.me/${whatsappLoja}?text=${encodeURIComponent(`Oi, Eli! Sou ${dados.nome_cliente}, acabei de encomendar pelo site: ${dados.produto}${dados.data_entrega ? ' para ' + dados.data_entrega.split('-').reverse().join('/') : ''}. Pode confirmar?`)}">Confirmar no WhatsApp da Eli</a>`;
-    e.target.reset(); simulacao = null;
-    document.getElementById('encomenda-valor').classList.add('oculto');
-  } catch (erro) { out.textContent = 'Não foi possível enviar: ' + erro.message; }
+    // RPC SECURITY DEFINER: grava status 'nova' e devolve só o número.
+    const retorno = await rest('rpc/criar_pedido_publico', { method: 'POST', body: {
+      p_nome_cliente: dados.nome_cliente, p_whatsapp: dados.whatsapp,
+      p_produto: dados.produto, p_quantidade: qtd,
+      p_data_entrega: dados.data_entrega || null, p_horario_desejado: horario || null,
+      p_recebimento: dados.recebimento,
+      p_endereco_entrega: dados.recebimento === 'entrega' ? dados.endereco_entrega : null,
+      p_observacoes: dados.observacoes || null,
+      p_valor_estimado: total,
+      p_detalhes: doSimulador ? { ...simulacao, itens } : { itens }
+    }});
+    const numero = Number(Array.isArray(retorno) ? retorno[0] : retorno?.numero_pedido ?? retorno);
+    if (!numero) throw new Error('O banco não devolveu o número do pedido.');
+
+    const mensagem = montarMensagemPedido({
+      numero, nome: dados.nome_cliente, telefone: dados.whatsapp, itens,
+      data: dados.data_entrega, horario, recebimento: dados.recebimento,
+      endereco: dados.endereco_entrega, observacoes: dados.observacoes, total
+    });
+    const urlWhatsapp = montarUrlWhatsapp(whatsappLoja, mensagem);
+    const card = document.getElementById('confirmacao-pedido');
+    card.innerHTML =
+      `<div class="confirmacao-emoji">🎉</div>
+       <h3>Pedido #${numero} registrado no site!</h3>
+       <p>Obrigada, ${esc(dados.nome_cliente.split(' ')[0])}! A Eli confirma pelo WhatsApp a disponibilidade, o valor final e o sinal de 50% pra reservar a data.</p>` +
+      (total != null
+        ? `<p class="confirmacao-valores">Total estimado: <strong>${brl(total)}</strong><br>Sinal de 50%: <strong>${brl(total / 2)}</strong></p>`
+        : '') +
+      `<a class="botao botao-whatsapp" href="${urlWhatsapp}">Enviar Pedido #${numero} no WhatsApp da Eli</a>
+       <button class="botao secundario" type="button" id="btn-copiar-pedido">Copiar texto do pedido</button>
+       <div id="copiar-resultado" role="status"></div>
+       <button class="botao claro pequeno" type="button" id="btn-outro-pedido">Fazer outro pedido</button>`;
+    card.classList.remove('oculto');
+    card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    btn.textContent = `Pedido #${numero} registrado`;
+    document.getElementById('btn-copiar-pedido').addEventListener('click', async () => {
+      const aviso = document.getElementById('copiar-resultado');
+      try {
+        await navigator.clipboard.writeText(mensagem);
+        aviso.textContent = 'Texto copiado!';
+      } catch {
+        const ta = document.createElement('textarea');
+        ta.value = mensagem; document.body.appendChild(ta);
+        ta.select(); document.execCommand('copy'); ta.remove();
+        aviso.textContent = 'Texto copiado!';
+      }
+    });
+    document.getElementById('btn-outro-pedido').addEventListener('click', () => {
+      form.reset(); simulacao = null; atualizarRecebimento();
+      document.getElementById('encomenda-valor').classList.add('oculto');
+      card.classList.add('oculto');
+      btn.disabled = false; btn.textContent = 'Enviar encomenda';
+      form.scrollIntoView({ behavior: 'smooth' });
+    });
+    // iPhone/Safari: navegar na mesma aba logo após mostrar a confirmação
+    // abre o app do WhatsApp; ao voltar, o card continua aqui com o botão.
+    setTimeout(() => { window.location.href = urlWhatsapp; }, 400);
+  } catch (erro) {
+    // Sem número inventado e sem apagar o que foi preenchido: tentar de novo.
+    out.innerHTML = `<span class="erro">Não foi possível salvar seu pedido agora (${esc(erro.message)}). ` +
+      `Suas informações continuam preenchidas — toque em Enviar encomenda para tentar de novo.</span>`;
+    btn.disabled = false;
+    btn.textContent = 'Enviar encomenda';
+  }
 });
 </script></body></html>

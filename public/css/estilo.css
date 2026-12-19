@@ -241,3 +241,16 @@ td input,td select{min-height:46px;padding:10px;margin:0}
   td input,td select{width:100%!important}
   td[colspan]{text-align:center}
 }
+
+/* Card de confirmação do pedido + botão WhatsApp (iPhone) */
+.confirmacao{text-align:center}
+.confirmacao-emoji{font-size:2.6rem;line-height:1}
+.confirmacao h3{margin:.2em 0;font-size:1.5rem}
+.confirmacao p{margin:.3em 0;color:#5d403c}
+.confirmacao-valores{font-size:1.08rem}
+.botao-whatsapp{background:linear-gradient(180deg,#2fbf71,#1fa855);width:100%;
+  min-height:56px;font-size:1.05rem;box-shadow:0 8px 20px rgba(31,168,85,.3)}
+.confirmacao .botao.secundario{width:100%;min-height:52px}
+#copiar-resultado{font-weight:800;color:var(--verde);min-height:1.4em}
+.numero-pedido{font-family:var(--fonte-titulo);font-size:1.35rem;font-weight:700;
+  color:var(--rosa-forte)}
